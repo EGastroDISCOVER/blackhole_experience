@@ -197,42 +197,42 @@ precision highp float;
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
 
           if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
-            float radialFade = smoothstep(0.0, 0.065, radialU) * (1.0 - smoothstep(0.32, 1.0, radialU));
+            float radialFade = smoothstep(0.0, 0.055, radialU) * (1.0 - smoothstep(0.45, 1.0, radialU));
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
             float tightRings = (48.0 / rNorm) - (20.0 * logR);
 
             vec2 dirXZ = hit.xz / max(0.001, rXZ);
-            float swirlAng = logR * 1.15 - uTime * (0.85 + 0.45 * uSpin);
+            float swirlAng = logR * 1.25 - uTime * (0.85 + 0.45 * uSpin);
             float cs = cos(swirlAng), sn = sin(swirlAng);
             vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
             vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
 
-            float dustGrain = fastNoise3(vec3(orb * 2.4, tightRings * 0.22 + hit.y * 2.8));
-            float dustFine = fastNoise3(vec3(orb2 * 5.6, tightRings * 0.55 - hit.y * 6.5));
-            float dustClump = fastNoise3(vec3(orb * 6.8, tightRings * 0.68 + hit.y * 8.2));
+            // Turbolenza multi-ottava ad alta definizione per grumi netti come rocce e filamenti strappati
+            float nMacro = fastNoise3(vec3(orb * 3.2, tightRings * 0.24 + hit.y * 3.2));
+            float nMid   = fastNoise3(vec3(orb2 * 7.8, tightRings * 0.62 - hit.y * 7.5));
+            float nMicro = fastNoise3(vec3(orb * 15.5, tightRings * 1.15 + hit.y * 14.0));
 
-            float warp = (dustGrain - 0.5) * 2.65;
-            float ring1 = 0.5 + 0.5 * sin(tightRings * 1.25 + warp), ring2 = 0.5 + 0.5 * cos(tightRings * 2.25 + warp * 1.1);
-            float grainMix = dustGrain * 0.46 + dustClump * 0.36 + dustFine * 0.18;
-            float azWave = orb2.x * cos(dustGrain * 2.4) - orb2.y * sin(dustGrain * 2.4);
-            float clumps = smoothstep(0.24, 0.76, grainMix + azWave * 0.18);
-            float wisps = smoothstep(0.14, 0.86, (ring1 * 0.52 + ring2 * 0.24) * (0.38 + 1.04 * clumps) + grainMix * 0.36);
+            float warp = (nMacro - 0.5) * 2.8 + (nMid - 0.5) * 1.1;
+            float ring1 = 0.5 + 0.5 * sin(tightRings * 1.35 + warp);
+            float ring2 = 0.5 + 0.5 * cos(tightRings * 2.45 + warp * 1.2);
 
-            // Grumi e ammassi scuri definiti sul bordo esterno + alternanza bianco / dorato / rosso-arancio / marrone bruciato
-            float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
-            float outerEdge = smoothstep(0.30, 0.72, radialU);
-            float rawClump = (1.0 - dustClump) * 0.50 + (1.0 - dustGrain) * 0.32 + (1.0 - dustFine) * 0.18;
-            float definedClumps = smoothstep(0.44, 0.72, rawClump) * outerEdge;
-            float goldWhiteStrands = smoothstep(0.48, 0.84, wisps * 0.62 + dustFine * 0.38) * outerEdge * isGargantua;
-            float redOrangeVeins = smoothstep(0.36, 0.76, dustGrain * 0.55 + (1.0 - dustFine) * 0.45) * outerEdge * isGargantua;
+            // Grumi rocciosi definiti (soglia netta) vs filamenti luminosi
+            float rockField = (1.0 - nMacro) * 0.48 + (1.0 - nMid) * 0.34 + (1.0 - nMicro) * 0.18;
+            float profileView = exp(-pow(uTilt * 2.2, 2.0));
+            float outerZone = smoothstep(0.22, 0.62, radialU);
+            float rockyClumps = smoothstep(0.48, 0.64, rockField) * outerZone * (0.45 + 0.75 * profileView);
+            float fineCracks  = smoothstep(0.52, 0.72, (1.0 - nMid) * 0.6 + (1.0 - nMicro) * 0.4) * smoothstep(0.18, 0.75, radialU);
 
-            float yJagged = hit.y + (dustGrain - 0.5) * 0.135 * uMass + (dustFine - 0.5) * 0.082 * uMass + (dustClump - 0.5) * 0.072 * uMass;
-            float vertNorm = abs(yJagged) / max(0.01, halfH * (0.72 + 0.56 * grainMix + 0.32 * definedClumps));
-            float vertProf = exp(-vertNorm * vertNorm * mix(1.45, 2.20, 1.0 - farBoost));
+            float strandVal = (ring1 * 0.50 + ring2 * 0.25) * (0.45 + 0.90 * nMid) + nMicro * 0.32;
+            float wisps = smoothstep(0.18, 0.82, strandVal);
 
-            float irregularBand = yJagged + (dustGrain - 0.5) * halfH * 0.55;
-            float dustBelt = smoothstep(0.12, 0.68, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.34 + 0.26 * dustFine)), 2.0));
-            float darkDust = clamp(dustBelt * definedClumps * (0.75 + 0.45 * exp(-pow(uTilt * 2.4, 2.0))) + definedClumps * 0.55 * isGargantua, 0.0, 0.94);
+            float yJagged = hit.y + (nMacro - 0.5) * 0.15 * uMass + (nMid - 0.5) * 0.095 * uMass + (nMicro - 0.5) * 0.055 * uMass;
+            float vertNorm = abs(yJagged) / max(0.01, halfH * (0.68 + 0.58 * nMacro + 0.36 * rockyClumps));
+            float vertProf = exp(-vertNorm * vertNorm * mix(1.55, 2.35, 1.0 - farBoost));
+
+            float irregularBand = yJagged + (nMacro - 0.5) * halfH * 0.58 + (nMid - 0.5) * halfH * 0.28;
+            float dustBelt = smoothstep(0.14, 0.72, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.30 + 0.24 * nMicro)), 2.0));
+            float darkDust = clamp(dustBelt * rockyClumps * 1.35 + fineCracks * 0.38 * outerZone, 0.0, 0.96);
 
             float beta = clamp(sqrt(0.5 * rs / max(rXZ, rs * 1.02)) * (0.85 + 0.28 * uSpin), 0.08, 0.78);
             float cosTheta = dot(normalize(vec3(hit.z, 0.0, -hit.x) + vec3(1e-5, 0.0, 0.0)), -rd);
@@ -242,31 +242,43 @@ precision highp float;
             float screenSide = rotUv.y * viewSide;
             float sameSideBoost = smoothstep(-0.12, 0.22, screenSide), oppositeSideTint = smoothstep(0.08, -0.25, screenSide);
             float hotDist = (rXZ - (rInner + 0.08 * uMass)) / max(0.05, 0.34 * uMass);
-            float innerWhiteCore = exp(-hotDist * hotDist) * (0.58 + 0.36 * sameSideBoost);
-            float equatorFill = exp(-pow(yJagged / max(0.012, halfH * 0.48), 2.0)) * (0.35 + 0.65 * farBoost) * (1.0 - closeUpMask * 0.85);
+            float innerWhiteCore = exp(-hotDist * hotDist) * (0.62 + 0.38 * sameSideBoost);
+            float equatorFill = exp(-pow(yJagged / max(0.012, halfH * 0.44), 2.0)) * (0.30 + 0.65 * farBoost) * (1.0 - closeUpMask * 0.88);
 
-            float clumpLuminance = 0.34 + 1.02 * clumps;
-            float baseTemp = pow(max(0.001, 1.0 - radialU), 0.76) * (0.74 + 0.26 * sameSideBoost) * mix(clumpLuminance, 1.0, 0.40) + wisps * 0.26 + innerWhiteCore + goldWhiteStrands * 0.22 + equatorFill * 0.38 * clumpLuminance + farBoost * 0.32 * clumpLuminance - darkDust * 0.62 - oppositeSideTint * 0.22 * (1.0 - farBoost);
+            float baseTemp = pow(max(0.001, 1.0 - radialU), 0.72) * (0.76 + 0.24 * sameSideBoost) + wisps * 0.28 + innerWhiteCore + equatorFill * 0.34 + farBoost * 0.30 - darkDust * 0.55 - oppositeSideTint * 0.22 * (1.0 - farBoost);
             float temp = clamp(baseTemp * mix(0.88, 1.12, (dopplerGentle - 0.82) / 0.50) * gravRedshift, 0.0, 1.0);
             float stepNorm = length(seg) / max(0.22, rs);
-            float layerWeight = clamp(stepNorm * 4.10 + farBoost * 0.42, 0.26, 0.96);
-            float alpha = clamp(radialFade * vertProf * (0.82 + 0.18 * wisps + 0.32 * definedClumps) * layerWeight * (1.45 + farBoost * 0.65), 0.0, 0.99);
+            float layerWeight = clamp(stepNorm * 4.25 + farBoost * 0.42, 0.28, 0.96);
+            float alpha = clamp(radialFade * vertProf * (0.80 + 0.20 * wisps + 0.35 * rockyClumps) * layerWeight * (1.48 + farBoost * 0.65), 0.0, 0.99);
 
-            vec3 plasmaCol = blackbody(temp, uPalette) * (0.64 + 1.04 * wisps) * (0.96 + 0.48 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
-            plasmaCol = mix(plasmaCol, vec3(0.86, 0.28, 0.05) * (0.55 + 0.75 * dustGrain), redOrangeVeins * 0.60 * isGargantua);
-            plasmaCol += vec3(1.00, 0.84, 0.48) * goldWhiteStrands * (0.50 + 0.55 * clumps);
+            // Colori vivi nella parte esterna come nella foto: giallo-oro, arancio fuoco, rosso intenso e filamenti bianchi
+            float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
+            vec3 plasmaCol = blackbody(temp, uPalette) * (0.68 + 1.08 * wisps) * (0.96 + 0.48 * sameSideBoost) * (1.0 - 0.26 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
+
+            if (isGargantua > 0.05) {
+              float flameSel = fract(nMacro * 1.7 + nMid * 0.85);
+              vec3 richGold   = vec3(1.00, 0.82, 0.24);
+              vec3 fireOrange = vec3(1.00, 0.40, 0.05);
+              vec3 deepRed    = vec3(0.86, 0.14, 0.02);
+              vec3 hotFireCol = mix(deepRed, fireOrange, smoothstep(0.15, 0.55, flameSel));
+              hotFireCol = mix(hotFireCol, richGold, smoothstep(0.50, 0.88, flameSel));
+
+              float fireMask = outerZone * smoothstep(0.28, 0.78, wisps * 0.6 + nMid * 0.4) * (1.0 - darkDust * 0.75);
+              plasmaCol = mix(plasmaCol, hotFireCol * (0.85 + 0.85 * wisps) * dopplerGentle, fireMask * 0.82 * isGargantua);
+              plasmaCol += richGold * smoothstep(0.55, 0.90, nMicro * wisps) * outerZone * 0.45 * isGargantua;
+            }
 
             float leftBlueShift = smoothstep(0.08, 0.32, beta * cosTheta) * smoothstep(0.15, 0.65, radialU);
             plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.88, 0.95, 1.08) + vec3(0.10, 0.14, 0.22) * leftBlueShift, leftBlueShift * 0.45);
-            vec3 brightWhite = mix(blackbody(0.90, uPalette), vec3(1.0, 0.98, 0.93), 0.92);
-            plasmaCol += brightWhite * (innerWhiteCore + goldWhiteStrands * 0.44 + equatorFill * 0.48 * clumpLuminance + farBoost * 0.72 * (0.30 + 1.05 * clumps * wisps)) * vertProf * (0.85 + 0.40 * sameSideBoost);
+            vec3 brightWhite = mix(blackbody(0.90, uPalette), vec3(1.0, 0.98, 0.93), 0.94);
+            plasmaCol += brightWhite * (innerWhiteCore + smoothstep(0.68, 0.94, wisps * nMid) * outerZone * 0.38 * isGargantua + equatorFill * 0.45 + farBoost * 0.70 * wisps) * vertProf * (0.85 + 0.40 * sameSideBoost);
 
-            // Applicazione finale dei grumi marrone bruciato / scuri affinché non vengano lavati via dalla luce bianca
-            vec3 burntBrownDust = vec3(0.09, 0.026, 0.008) * (0.45 + 0.65 * dustFine);
-            plasmaCol = mix(plasmaCol, burntBrownDust, darkDust * 0.92);
+            // Grumi scuri rocciosi ad alto contrasto (marrone bruciato quasi nero) scolpiti sopra le fiamme
+            vec3 rockShadowCol = vec3(0.035, 0.009, 0.002) * (0.4 + 0.8 * nMicro);
+            plasmaCol = mix(plasmaCol, rockShadowCol, clamp(darkDust * 0.96, 0.0, 0.97));
 
-            accCol += transmittance * plasmaCol * alpha * 1.72;
-            transmittance *= (1.0 - alpha * clamp(0.95 + darkDust * 0.05, 0.0, 0.995));
+            accCol += transmittance * plasmaCol * alpha * 1.75;
+            transmittance *= (1.0 - alpha * clamp(0.94 + darkDust * 0.06, 0.0, 0.996));
             if (transmittance < 0.008) break;
           }
 
