@@ -783,7 +783,7 @@ precision highp float;
     };
     massSlider.oninput = () => { massVal = parseFloat(massSlider.value) || 1.0; syncSliders(); };
     spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
-// ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP HD 60 FPS & TASTO IN MENU SOLAR 3D ====================
+// ==================== [BLOCCO BH-05 — PARTE 1 DI 2: CONTROLLI 3D, UI & GESTI] ====================
     const applyPaletteUI = (palVal) => {
       gl.useProgram(prog);
       if (uPaletteLoc) gl.uniform1f(uPaletteLoc, palVal);
@@ -842,7 +842,8 @@ precision highp float;
     topRight.querySelector('#bhEyeBtn').onclick = toggleBhCinema;
     restoreEyeBtn.onclick = toggleBhCinema;
 
-    topRight.querySelector('#bhCloseModalBtn').onclick = () => window.closeBlackHole3D();
+    const closeModalBtn = topRight.querySelector('#bhCloseModalBtn');
+    if (closeModalBtn) closeModalBtn.onclick = () => window.closeBlackHole3D();
 
     hud.querySelectorAll('#bhSpdBtns button').forEach(b => {
       b.onclick = () => {
@@ -869,6 +870,7 @@ precision highp float;
     can.addEventListener('touchstart', e => { if (e.touches.length === 2) { dragging = false; pinchStart = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); } }, { passive: true });
     can.addEventListener('touchmove', e => { if (e.touches.length === 2 && pinchStart > 10) { const cur = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); zoomMult = Math.max(0.55, Math.min(2.6, zoomMult * (cur / pinchStart))); pinchStart = cur; } }, { passive: true });
 
+// ==================== [BLOCCO BH-05 — PARTE 2 DI 2: LOOP WEBGL 60 FPS & AVVIO APP] ====================
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const aPos = gl.getAttribLocation(prog, 'aPos');
