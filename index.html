@@ -253,26 +253,25 @@ precision highp float;
           if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
             float radialFade = smoothstep(0.0, 0.055, radialU) * (1.0 - smoothstep(0.42, 1.0, radialU));
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
-            float tightRings = (26.0 / rNorm) - (14.0 * logR);
+            float tightRings = (48.0 / rNorm) - (20.0 * logR);
 
-            // Avvolgimento logaritmico galattico (curva a spirale come galassia, stesso senso del moto originale)
             vec2 dirXZ = hit.xz / max(0.001, rXZ);
-            float swirlAng = logR * 3.35 - uTime * (0.85 + 0.45 * uSpin);
+            float swirlAng = logR * 1.15 - uTime * (0.85 + 0.45 * uSpin);
             float cs = cos(swirlAng), sn = sin(swirlAng);
             vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
             vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
 
             // Domain Warping frattale multi-scala lungo i bracci della spirale galattica
-            float turbMacro = fastNoise3(vec3(orb * 1.55, logR * 1.45 + hit.y * 2.1));
-            vec2 warpedOrb = orb + vec2(turbMacro - 0.5, fastNoise3(vec3(orb.yx * 2.0, logR * 2.2)) - 0.5) * 0.48;
+            float turbMacro = fastNoise3(vec3(orb * 1.65, tightRings * 0.16 + hit.y * 2.1));
+            vec2 warpedOrb = orb + vec2(turbMacro - 0.5, fastNoise3(vec3(orb.yx * 2.1, logR * 2.4)) - 0.5) * 0.48;
 
-            float dustGrain = fastNoise3(vec3(warpedOrb * 2.35, logR * 1.85 + hit.y * 2.8));
-            float dustFine = fastNoise3(vec3(orb2 * 6.2, logR * 3.40 - hit.y * 7.8));
-            float dustClump = fastNoise3(vec3(warpedOrb * 7.8, logR * 4.10 + hit.y * 10.2));
+            float dustGrain = fastNoise3(vec3(warpedOrb * 2.45, tightRings * 0.24 + hit.y * 2.8));
+            float dustFine = fastNoise3(vec3(orb2 * 6.4, tightRings * 0.68 - hit.y * 7.8));
+            float dustClump = fastNoise3(vec3(warpedOrb * 8.2, tightRings * 0.88 + hit.y * 10.2));
 
             // Micro-polveri granulari ad alta frequenza ammassate a zone + grumi sottili sul bordo
-            float microGranule1 = fastNoise3(vec3(warpedOrb * 17.5, logR * 5.8 + hit.y * 20.0));
-            float microGranule2 = fastNoise3(vec3(orb2 * 29.0, logR * 8.4 - hit.y * 32.0));
+            float microGranule1 = fastNoise3(vec3(warpedOrb * 17.5, tightRings * 1.65 + hit.y * 20.0));
+            float microGranule2 = fastNoise3(vec3(orb2 * 29.0, tightRings * 2.55 - hit.y * 32.0));
             float nebulaCluster = smoothstep(0.30, 0.74, (1.0 - dustGrain) * 0.52 + (1.0 - dustClump) * 0.48);
             float microDustTex = (1.0 - microGranule1) * 0.56 + (1.0 - microGranule2) * 0.44;
             float granularNebula = smoothstep(0.20, 0.78, microDustTex) * nebulaCluster;
@@ -295,6 +294,7 @@ precision highp float;
             float edgeDustMask = smoothstep(0.28, 0.90, radialU);
             float innerCoreMask = 1.0 - smoothstep(0.03, 0.26, radialU);
             float midGoldZone = smoothstep(0.04, 0.22, radialU) * (1.0 - smoothstep(0.24, 0.56, radialU));
+
 
 // ==================== [BLOCCO BH-02B — PARTE 4 DI 5: DISCO — TEMPERATURA, COLORI & DOPPLER] ====================
             float yJagged = hit.y + (dustGrain - 0.5) * 0.160 * uMass + (dustFine - 0.5) * 0.100 * uMass + (microGranule1 - 0.5) * 0.058 * uMass;
@@ -361,7 +361,7 @@ precision highp float;
             accCol += transmittance * plasmaCol * alpha * 1.68;
             float alphaAtten = alpha * clamp(0.96 + darkDust * 0.038 + innerCoreMask * 0.03, 0.0, 0.998);
             transmittance *= (1.0 - alphaAtten);
-            if (length(hit - ro) < dot(-ro, rd) - 0.45 * rs) frontTransmittance *= (1.0 - alphaAtten);
+            if (dot(hit, normalize(ro)) > 0.25 * rs) frontTransmittance *= (1.0 - alphaAtten);
             if (transmittance < 0.005) break;
           }
 
@@ -394,17 +394,29 @@ precision highp float;
         vec3 whiteCoreTint = mix(blackbody(0.95, uPalette), vec3(1.0, 0.99, 0.95), 0.94);
         vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.84, 0.38), 0.84);
         float screenR = length(rotUv), ringPlaneDist = dot(-ro, rd);
+        float impactB = length(L), bCrit = 2.5980762 * rs;
+        float frontDiskOcclude = smoothstep(0.02, 0.45, frontTransmittance);
+
+        // Anello fotonico unico, nitidissimo, sottile e continuo (zero refusi o doppi bordi)
         if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
-          float ringRadial = abs(length(L) - 2.5980762 * rs);
-          float continuousCore = exp(-pow(ringRadial / max(0.016, 0.030 * uMass), 2.0));
-          float continuousGold = exp(-pow(ringRadial / max(0.044, 0.105 * uMass), 2.0));
-          accCol += mix(goldRadiantTint, whiteCoreTint, continuousCore) * (continuousCore * 1.95 + continuousGold * 0.95) * smoothstep(0.02, 0.45, frontTransmittance);
+          float ringRadial = abs(impactB - bCrit);
+          float sharpPhotonRing = exp(-pow(ringRadial / max(0.008, 0.014 * uMass), 2.0));
+          float softPhotonGlow = exp(-pow(ringRadial / max(0.026, 0.055 * uMass), 2.0));
+          accCol += (whiteCoreTint * sharpPhotonRing * 2.35 + goldRadiantTint * softPhotonGlow * 0.55) * frontDiskOcclude;
+        }
+
+        // Luce radiante diffusa nello spazio circostante e nella fascia intorno all'anello fotonico
+        if (!hitMiller) {
+          float outsideShadow = smoothstep(-0.02 * rs, 0.06 * rs, impactB - bCrit);
+          float gapGlow = exp(-pow(max(0.0, impactB - bCrit) / max(0.18, 0.48 * uMass), 2.0)) * outsideShadow;
+          float ambientSpaceGlow = exp(-screenR * 1.45) * outsideShadow;
+          vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
+          accCol += radiantMistCol * (gapGlow * 0.24 + ambientSpaceGlow * 0.32) * frontDiskOcclude;
         }
 
         if (!captured && !hitMiller) {
           float closeSkyDim = smoothstep(0.56, 1.44, nearScale);
           accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette) * (1.0 - closeSkyDim * 0.90);
-          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.14 * (1.0 - closeSkyDim * 0.88) * transmittance;
         }
 
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
