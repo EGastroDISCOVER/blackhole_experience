@@ -349,25 +349,26 @@ precision highp float;
 
                 float inFrontOfBg = step(millerDistFromCam, camDist * 0.98);
                 float cosBacklitM = inFrontOfBg * clamp(dot(normalize(millerPos - ro), normalize(-ro)), 0.0, 1.0);
-                float transitMaskM = smoothstep(0.78, 0.98, cosBacklitM);
+                float transitMaskM = smoothstep(0.76, 0.98, cosBacklitM);
 
-                float softEdgeM = smoothstep(0.0, 0.92, ndotvM);
-                float coreMaskM = pow(max(0.0001, softEdgeM), 2.4);
+                // Nucleo opaco (mai trasparente sulla parte bianca) + bordo esterno sfocato
+                float coreMaskM = smoothstep(0.02, 0.44, ndotvM);
+                coreMaskM = coreMaskM * coreMaskM * (3.0 - 2.0 * coreMaskM);
 
                 float invV = max(0.0001, 1.0 - ndotvM);
-                float rimAtmo = pow(invV, 1.55) * smoothstep(0.0, 0.85, ndotvM);
-                float transitHalo = pow(invV, 1.75) * smoothstep(0.0, 0.80, ndotvM) * transitMaskM;
+                float rimAtmo = pow(invV, 1.75) * smoothstep(0.0, 0.65, ndotvM);
+                float transitHalo = pow(invV, 2.05) * smoothstep(0.0, 0.58, ndotvM) * transitMaskM;
                 vec3 atmoCol = mix(vec3(0.26, 0.72, 1.0), vec3(1.0, 0.93, 0.78), 0.48);
-                vec3 transitCol = mix(atmoCol * 1.25, vec3(1.0, 0.97, 0.90), 0.50);
+                vec3 transitCol = mix(atmoCol * 1.35, vec3(1.0, 0.97, 0.90), 0.52);
 
-                vec3 planetCol = darkOcean * (0.04 + 1.15 * crescent * (1.0 - transitMaskM * 0.55))
+                vec3 planetCol = darkOcean * (0.04 + 1.15 * crescent * (1.0 - transitMaskM * 0.50))
                                + vec3(0.85, 0.94, 1.0) * litPeak * 0.48
                                + atmoCol * rimAtmo * (0.24 + 1.25 * crescent)
-                               + transitCol * transitHalo * 1.65;
+                               + transitCol * transitHalo * 1.85;
 
-                float totalAlphaM = clamp(max(coreMaskM, transitHalo * 0.95), 0.0, 1.0);
+                float totalAlphaM = clamp(max(coreMaskM, transitHalo * 1.05), 0.0, 1.0);
                 accCol += transmittance * planetCol * totalAlphaM;
-                transmittance *= (1.0 - coreMaskM * 0.88);
+                transmittance *= (1.0 - coreMaskM);
                 if (transmittance < 0.01) break;
               }
             }
@@ -375,10 +376,11 @@ precision highp float;
           pos = nextPos; vel = nextVel;
         }
 
-        vec3 whiteCoreTint = mix(blackbody(0.95, uPalette), vec3(1.0, 0.99, 0.95), 0.92);
-        vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.88, 0.54), 0.78);
+        vec3 whiteCoreTint = mix(blackbody(0.95, uPalette), vec3(1.0, 0.99, 0.95), 0.94);
+        vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.88, 0.54), 0.80);
         float screenR = length(rotUv);
 
+        // Anello fotonico bianco continuo (senza tratteggi) e coperto solo se Miller è davanti
         if (!hitMiller || millerDistFromCam > camDist) {
           float impactB = length(L);
           float bCrit = 2.598 * rs;
@@ -389,8 +391,8 @@ precision highp float;
           float softRimCore = exp(-pow(dB / max(0.018, rimSpread), 2.0));
           float softGoldAura = exp(-pow((dB - 0.015 * rs) / max(0.045, 0.11 * uMass), 2.0));
           float rimBlend = mix(0.25 * (1.0 - zoomDarkness * 0.85), 1.0, innerDarkMask);
-          // L'anello fotonico viene completamente coperto quando davanti c'è la polvere opaca del disco (transmittance -> 0)
-          accCol += (whiteCoreTint * softRimCore * 2.15 + goldRadiantTint * softGoldAura * 1.05) * rimBlend * pow(max(0.0, transmittance), 1.45);
+          float diskOcclude = mix(0.18, 1.0, smoothstep(0.02, 0.35, transmittance));
+          accCol += (whiteCoreTint * softRimCore * 2.25 + goldRadiantTint * softGoldAura * 1.05) * rimBlend * diskOcclude;
         }
 
         if (!captured && !hitMiller) {
@@ -418,6 +420,7 @@ precision highp float;
         gl_FragColor = vec4(clamp(accCol * vig + dither, 0.0, 1.0), 1.0);
       }
     `;
+
 
 
 
