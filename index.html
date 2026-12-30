@@ -151,14 +151,11 @@ precision highp float;
         float rInner = rs * 2.38;
         float rOuter = rs * 10.6 * max(0.65, uDiskScale);
 
-        // Orbita kepleriana relativistica di Miller attorno al disco del buco nero (stile Interstellar)
-        float millerOrbitR = rOuter * 1.06;
-        float rOrbNorm = millerOrbitR / max(0.2, rs);
-        float millerOmega = 3.2 / (pow(rOrbNorm, 1.5) + max(0.0, uSpin));
-        float millerAng = 1.25 + uTime * millerOmega;
-        float millerIncY = rs * 0.55 * sin(millerAng - 0.4);
-        vec3 millerPos = vec3(cos(millerAng) * millerOrbitR, millerIncY, sin(millerAng) * millerOrbitR);
-        float millerRad = rs * 0.145;
+        // Posizione orbitale originale ben centrata nel campo visivo della camera
+        float millerOrbitR = rs * 5.85;
+        float millerAng = 2.68 + uTime * 0.14;
+        vec3 millerPos = vec3(cos(millerAng) * millerOrbitR, rs * 1.25, sin(millerAng) * millerOrbitR);
+        float millerRad = rs * 0.095;
         bool hitMiller = false;
         float millerDistFromCam = 1e9;
 
@@ -183,7 +180,6 @@ precision highp float;
           if (r < rOuter * 1.08) {
             dLam = min(dLam, max(0.011 * rs, (abs(pos.y) + 0.025 * rs) / max(0.18, abs(vel.y)) * 0.50));
           }
-          // Passo sub-raggio garantito vicino alla sfera di Miller (zero sfarfallamento o sparizioni)
           if (uShowMiller > 0.5) {
             float dMiller = length(pos - millerPos);
             if (dMiller < millerRad * 6.0) {
@@ -211,6 +207,8 @@ precision highp float;
           float rXZ = length(hit.xz);
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
+
+
 
 // ==================== [BLOCCO BH-02B — PARTE 2 DI 5: PIANETA DI MILLER IN PRIMO PIANO] ====================
           if (uShowMiller > 0.5 && !hitMiller) {
