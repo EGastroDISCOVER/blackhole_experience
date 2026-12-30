@@ -376,7 +376,7 @@ precision highp float;
             plasmaCol = mix(plasmaCol, vec3(0.07, 0.022, 0.006), clamp(fineDarkBrownMask * 0.72 * isGargantua, 0.0, 0.75));
             plasmaCol = mix(plasmaCol, vec3(0.42, 0.19, 0.058) * (0.75 + 0.50 * dopplerGentle), clamp(fineLightBrownMask * 0.70 * isGargantua, 0.0, 0.74));
 
-            // Sfumatura giallo-dorata ricca nella fascia intermedia tracciata (evitando la bruciatura bianca)
+            // Sfumatura giallo-dorata ricca nella fascia intermedia tracciata
             float goldTransitionZone = smoothstep(0.015, 0.09, radialU) * (1.0 - smoothstep(0.22, 0.56, radialU));
             vec3 goldAuraCol = mix(blackbody(0.78, uPalette), vec3(0.98, 0.76, 0.22), 0.88);
             plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.96, 0.84, 0.62), goldTransitionZone * 0.45 * isGargantua);
@@ -396,7 +396,8 @@ precision highp float;
             if (dot(hit, normalize(ro)) > 0.25 * rs) frontTransmittance *= (1.0 - alphaAtten);
             if (transmittance < 0.005) break;
           }
-// ==================== [BLOCCO BH-02B — PARTE 5B DI 5: GETTI, ANELLO FOTONICO COPRENTE & CHIUSURA] ====================
+
+// ==================== [BLOCCO BH-02B — PARTE 5B DI 5: GETTI, ANELLO FOTONICO PULITO & CHIUSURA] ====================
           if (uShowJet > 0.5) {
             float sameHemi = step(0.0, hit.y * ro.y), topDownOpen = smoothstep(0.38, 0.92, abs(uTilt)) * sameHemi;
             float jetOriginMask = mix(smoothstep(rs * 2.50, rs * 2.74, length(L)), 1.0, topDownOpen);
@@ -415,7 +416,10 @@ precision highp float;
                 float jetDens = radialJet * smoothstep(0.0, 0.55, hNorm) * (1.0 - smoothstep(10.5, 15.2, hNorm)) * jetOriginMask * (0.42 + 0.58 * jetNoise * (0.52 + 0.48 * sin(flowY * 2.0 + jetNoise * 2.8)) + 0.34 * jetKnots * spiralStrand) * clamp(length(seg) / max(0.25, rs), 0.08, 0.65) * 0.64 * clamp(1.0 + 0.42 * dot(vec3(0.0, sign(hit.y), 0.0), -rd), 0.62, 1.48);
                 vec3 jetCol = mix(mix(vec3(0.22, 0.55, 1.0), vec3(0.68, 0.42, 1.0), clamp(hNorm * 0.08, 0.0, 0.65)), vec3(1.0, 0.99, 1.0), clamp(coreJet * 0.85 + spiralStrand * 0.25, 0.0, 1.0)) * (1.35 + 0.95 * coreJet);
                 accCol += transmittance * jetCol * jetDens;
-                transmittance *= (1.0 - clamp(jetDens * 0.42, 0.0, 0.55));
+                float jetAtten = clamp(jetDens * 0.42, 0.0, 0.55);
+                transmittance *= (1.0 - jetAtten);
+                // Se il getto è davanti al piano del buco nero, oscura anche l'anello fotonico dietro di esso
+                if (dot(hit, normalize(ro)) > 0.0) frontTransmittance *= (1.0 - jetAtten * 1.45);
                 if (transmittance < 0.01) break;
               }
             }
@@ -427,32 +431,31 @@ precision highp float;
         vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.84, 0.38), 0.84);
         float screenR = length(rotUv), ringPlaneDist = dot(-ro, rd);
         float impactB = length(L), bCrit = 2.5980762 * rs;
-        float frontDiskOcclude = smoothstep(0.02, 0.45, frontTransmittance);
+        float frontDiskOcclude = smoothstep(0.02, 0.55, clamp(frontTransmittance, 0.0, 1.0));
 
-        // Sigillo coprente totale sulla fascia di cucitura interna + bordo bianco-oro sfumato
+        // Ricostruzione pulita dell'anello fotonico: un'unica gaussiana morbida centrata su bCrit, senza maschere scure
         if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
           float dB = impactB - bCrit;
-          float seamCoverMask = smoothstep(-0.20 * rs, -0.04 * rs, dB) * (1.0 - smoothstep(0.015 * rs, 0.085 * rs, dB)) * frontDiskOcclude;
-          accCol *= (1.0 - seamCoverMask);
-
-          float softWhiteCore = exp(-pow((dB - 0.015 * rs) / max(0.036, 0.056 * rs), 2.0));
-          float softGoldFeather = exp(-pow((dB - 0.048 * rs) / max(0.068, 0.105 * rs), 2.0));
-          accCol += (whiteCoreTint * softWhiteCore * 1.48 + goldRadiantTint * softGoldFeather * 0.62) * frontDiskOcclude;
+          float softPhotonRing = exp(-pow(dB / max(0.042, 0.072 * uMass), 2.0));
+          // Sfuma con la trasmittanza residua così non si sovrappone mai al plasma già opaco né lascia buchi neri
+          float ringVis = softPhotonRing * frontDiskOcclude * mix(0.22, 1.0, transmittance);
+          accCol += whiteCoreTint * ringVis * 1.35;
         }
 
-        // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco + bagliore ripristinato
+        // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco + raccordo continuo dall'orizzonte
         if (!captured && !hitMiller) {
           float bExcess = impactB - bCrit;
-          if (bExcess > 0.01 * rs && bExcess < 0.78 * rs) {
+          if (bExcess > -0.02 * rs && bExcess < 0.78 * rs) {
+            float bSafe = max(0.0, bExcess);
             float sAng = atan(rotUv.y, rotUv.x) * viewSide;
             float spinSpeed = uTime * (1.15 + 0.95 * uSpin);
-            float logDist = log(max(0.025, bExcess / max(0.1, rs)));
+            float logDist = log(max(0.025, bSafe / max(0.1, rs)));
             float streak1 = 0.5 + 0.5 * sin(sAng * 3.0 + logDist * 7.5 + spinSpeed);
             float streak2 = 0.5 + 0.5 * sin(sAng * 5.0 + logDist * 11.5 + spinSpeed * 1.35 + 1.2);
             float tidalNoise = fastNoise3(vec3(cos(sAng + spinSpeed * 0.45) * 2.3, sin(sAng + spinSpeed * 0.45) * 2.3, logDist * 3.6 + uTime * 0.65));
             float spaghettiBeam = pow(max(0.0001, streak1 * 0.60 + streak2 * 0.40), 2.6) * smoothstep(0.28, 0.85, tidalNoise);
-            float tidalMask = smoothstep(0.015 * rs, 0.08 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
-            float spaghettiGlow = exp(-pow(bExcess / max(0.08, 0.24 * uMass), 2.0)) * smoothstep(0.0, 0.05 * rs, bExcess);
+            float tidalMask = smoothstep(-0.01 * rs, 0.07 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
+            float spaghettiGlow = exp(-pow(bSafe / max(0.08, 0.24 * uMass), 2.0));
             accCol += (mix(goldRadiantTint, whiteCoreTint, 0.62) * spaghettiBeam * tidalMask * 1.45 + goldRadiantTint * spaghettiGlow * 0.72) * transmittance;
           }
 
@@ -471,6 +474,7 @@ precision highp float;
         gl_FragColor = vec4(clamp(accCol * (1.0 - 0.32 * smoothstep(0.65, 1.45, length(vUv))) + (hash21(gl_FragCoord.xy + fract(uTime) * 71.0) - 0.5) / 140.0, 0.0, 1.0), 1.0);
       }
     `;
+
 
 // ==================== [BLOCCO BH-03A] CATALOGO BUCHI NERI (POSIZIONE UNIFORME, PROPORZIONI REALI & MILLER) ====================
     const BH_CATALOG = [
