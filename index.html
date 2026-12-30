@@ -195,6 +195,50 @@ precision highp float;
           float rXZ = length(hit.xz);
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
+
+          if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
+            float radialFade = smoothstep(0.0, 0.065, radialU) * (1.0 - smoothstep(0.32, 1.0, radialU));
+            float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
+            float tightRings = (48.0 / rNorm) - (20.0 * logR);
+
+            vec2 dirXZ = hit.xz / max(0.001, rXZ);
+            float swirlAng = logR * 1.35 - uTime * (0.85 + 0.45 * uSpin);
+            float cs = cos(swirlAng), sn = sin(swirlAng);
+            vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
+            vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
+            vec2 orb3 = vec2(orb2.x * orb.x - orb2.y * orb.y, orb2.x * orb.y + orb2.y * orb.x);
+
+            float dustGrain = fastNoise3(vec3(orb * 1.85, tightRings * 0.16 + hit.y * 2.4));
+            float dustFine = fastNoise3(vec3(orb2 * 4.4, tightRings * 0.36 - hit.y * 5.8));
+            float dustClump = fastNoise3(vec3(orb3 * 6.2, tightRings * 0.48 + hit.y * 7.8));
+
+            float warp = (dustGrain - 0.5) * 3.20 + (dustClump - 0.5) * 1.45;
+            float ring1 = 0.5 + 0.5 * sin(tightRings * 1.15 + warp), ring2 = 0.5 + 0.5 * cos(tightRings * 2.05 + warp * 1.2);
+            float ringWeight = mix(0.66, 0.20, smoothstep(0.20, 0.66, radialU));
+
+            float grainMix = dustGrain * 0.44 + dustClump * 0.34 + dustFine * 0.22;
+            float azWave = orb2.x * cos(dustGrain * 2.6) - orb2.y * sin(dustGrain * 2.6);
+            float clumps = smoothstep(0.24, 0.78, grainMix + azWave * 0.22);
+            float turbFilaments = grainMix * 0.72 + dustFine * 0.28;
+            float ringTerm = (ring1 * 0.55 + ring2 * 0.25) * (0.38 + 1.05 * clumps);
+            float wisps = smoothstep(0.12, 0.88, mix(turbFilaments, ringTerm, ringWeight) + grainMix * 0.26);
+
+            float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
+            float profileFactor = 0.45 + 0.75 * exp(-pow(uTilt * 2.4, 2.0));
+            float outerDarkGrad = smoothstep(0.34, 0.76, radialU);
+            float midBrightGrad = smoothstep(0.16, 0.42, radialU) * (1.0 - smoothstep(0.45, 0.75, radialU));
+            float innerWhiteZone = 1.0 - smoothstep(0.06, 0.30, radialU);
+
+            float rustBrownClumps = smoothstep(0.28, 0.74, (1.0 - dustGrain) * 0.46 + (1.0 - dustClump) * 0.34 + (1.0 - dustFine) * 0.20) * outerDarkGrad * isGargantua;
+            float warmAmberWisps = smoothstep(0.36, 0.80, dustGrain * 0.55 + dustFine * 0.45) * midBrightGrad * isGargantua;
+
+            float rimGrad = smoothstep(0.36, 0.96, radialU);
+            vec3 rimGoldAmber = vec3(1.00, 0.68, 0.24);
+            vec3 rimRedOrange = vec3(0.76, 0.26, 0.07);
+            vec3 rimDeepBrown = vec3(0.24, 0.08, 0.03);
+            vec3 outerRimPalette = mix(rimGoldAmber, rimRedOrange, smoothstep(0.0, 0.55, rimGrad));
+            outerRimPalette = mix(outerRimPalette, rimDeepBrown, smoothstep(0.45, 1.0, rimGrad));
+            float outerRimWarmth = rimGrad * (0.55 + 0.55 * grainMix) * isGargantua;
             float yJagged = hit.y + (dustGrain - 0.5) * 0.145 * uMass + (dustFine - 0.5) * 0.088 * uMass + (dustClump - 0.5) * 0.070 * uMass;
             float vertNorm = abs(yJagged) / max(0.01, halfH * (0.72 + 0.64 * grainMix));
             float vertProf = exp(-vertNorm * vertNorm * mix(1.40, 2.15, 1.0 - farBoost));
@@ -239,6 +283,7 @@ precision highp float;
             transmittance *= (1.0 - alpha * (0.92 + darkDust * 0.06 + farBoost * 0.07));
             if (transmittance < 0.01) break;
           }
+
           if (uShowJet > 0.5) {
             float borderStart = smoothstep(rs * 2.50, rs * 2.74, length(L));
             float sameHemi = step(0.0, hit.y * ro.y);
@@ -249,7 +294,7 @@ precision highp float;
             float jetMinY = rs * mix(1.95, 1.35, topDownOpen);
             float jetMaxY = rs * 16.5;
             if (jetOriginMask > 0.001 && absY > jetMinY && absY < jetMaxY) {
-              float hNorm = (absY - jetMinY) / max(0.1, rs);
+              float hNorm = max(0.0001, (absY - jetMinY) / max(0.1, rs));
               float jetRad = rs * (0.19 + 0.12 * pow(hNorm, 0.72));
               float jetSpeed = uTime * (3.6 + 2.5 * uSpin);
               float helixAngle = hNorm * (1.45 + 0.95 * uSpin) - jetSpeed * 0.72;
@@ -308,33 +353,31 @@ precision highp float;
 
                 vec3 toCenter = normalize(-millerPos + vec3(0.0, 0.12, 0.0));
                 float ndotlM = dot(nM, toCenter);
-                float crescent = smoothstep(-0.02, 0.42, ndotlM);
-                float litPeak = pow(max(ndotlM, 0.0), 1.45);
+                float crescent = smoothstep(-0.08, 0.52, ndotlM);
+                float litPeak = pow(max(ndotlM, 0.0001), 1.45);
                 float ndotvM = max(dot(nM, vM), 0.0);
 
-                // Effetto transito in controluce (come in Solar 3D): alone atmosferico brillante attorno a tutto il bordo
                 bool inFrontOfBg = (millerDistFromCam < camDist * 0.98);
                 float cosBacklitM = inFrontOfBg ? clamp(dot(normalize(millerPos - ro), normalize(-ro)), 0.0, 1.0) : 0.0;
-                float transitMaskM = smoothstep(0.82, 0.985, cosBacklitM);
+                float transitMaskM = smoothstep(0.78, 0.98, cosBacklitM);
 
-                float limbSoft = smoothstep(0.0, 0.36, ndotvM);
-                limbSoft = limbSoft * limbSoft * (3.0 - 2.0 * limbSoft);
+                float softEdgeM = smoothstep(0.0, 0.92, ndotvM);
+                float coreMaskM = pow(max(0.0001, softEdgeM), 2.4);
 
-                float rimAtmo = pow(1.0 - ndotvM, 2.35) * smoothstep(0.0, 0.30, ndotvM);
-                float transitHalo = pow(1.0 - ndotvM, 3.1) * smoothstep(0.0, 0.24, ndotvM) * transitMaskM;
+                float invV = max(0.0001, 1.0 - ndotvM);
+                float rimAtmo = pow(invV, 1.55) * smoothstep(0.0, 0.85, ndotvM);
+                float transitHalo = pow(invV, 1.75) * smoothstep(0.0, 0.80, ndotvM) * transitMaskM;
                 vec3 atmoCol = mix(vec3(0.26, 0.72, 1.0), vec3(1.0, 0.93, 0.78), 0.48);
-                vec3 transitCol = mix(atmoCol * 1.45, vec3(1.0, 0.97, 0.90), 0.55);
+                vec3 transitCol = mix(atmoCol * 1.25, vec3(1.0, 0.97, 0.90), 0.50);
 
                 vec3 planetCol = darkOcean * (0.04 + 1.15 * crescent * (1.0 - transitMaskM * 0.55))
-                               + vec3(0.85, 0.94, 1.0) * litPeak * 0.55
-                               + atmoCol * rimAtmo * (0.22 + 1.45 * crescent)
-                               + transitCol * transitHalo * 2.45;
+                               + vec3(0.85, 0.94, 1.0) * litPeak * 0.48
+                               + atmoCol * rimAtmo * (0.24 + 1.25 * crescent)
+                               + transitCol * transitHalo * 1.65;
 
-                // Silhouette opaca al centro + anello atmosferico luminoso al bordo
-                float coreMaskM = smoothstep(0.04, 0.28, ndotvM);
-                float totalAlphaM = clamp(max(coreMaskM, transitHalo * 1.65), 0.0, 1.0);
+                float totalAlphaM = clamp(max(coreMaskM, transitHalo * 0.95), 0.0, 1.0);
                 accCol += transmittance * planetCol * totalAlphaM;
-                transmittance *= (1.0 - coreMaskM);
+                transmittance *= (1.0 - coreMaskM * 0.88);
                 if (transmittance < 0.01) break;
               }
             }
@@ -368,7 +411,7 @@ precision highp float;
             float spiral1 = 0.5 + 0.5 * sin(sAng * 3.0 - logDist * 7.5 - spinSpeed);
             float spiral2 = 0.5 + 0.5 * sin(sAng * 5.0 - logDist * 11.0 - spinSpeed * 1.35 + 1.4);
             float flowNoise = fastNoise3(vec3(cos(sAng - spinSpeed * 0.4) * 2.2, sin(sAng - spinSpeed * 0.4) * 2.2, logDist * 3.5 + uTime * 0.65));
-            float beam = pow(spiral1 * 0.62 + spiral2 * 0.38, 3.2) * smoothstep(0.32, 0.88, flowNoise);
+            float beam = pow(max(0.0001, spiral1 * 0.62 + spiral2 * 0.38), 3.2) * smoothstep(0.32, 0.88, flowNoise);
             float suctionMask = smoothstep(1.49, 1.55, rRatio) * (1.0 - smoothstep(1.85, 2.55, rRatio));
             accCol += mix(goldRadiantTint, whiteCoreTint, 0.72) * beam * suctionMask * 1.55 * (0.35 + 0.65 * transmittance);
           }
