@@ -336,30 +336,43 @@ precision highp float;
             vec3 plasmaCol = blackbody(temp, uPalette) * (0.66 + 1.06 * wisps) * (1.0 - darkDust * 0.88) * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
 // ==================== [BLOCCO BH-02B — PARTE 5 DI 5: GARGANTUA, GETTI, ANELLO FOTONICO & CHIUSURA] ====================
             float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
-            float thermalBand = clamp(wisps * (1.0 - radialU * 0.40) + (dustGrain - 0.5) * 0.30, 0.0, 1.0);
+            // Filtro anti-aliasing laminare sull'immagine secondaria vicino all'orizzonte (elimina la puntinatura interna)
+            float nearHorizonWrap = smoothstep(rInner * 1.48, rInner * 1.02, rXZ) * step(dot(hit, ro), 0.0);
+            float smoothWisps = mix(wisps, 0.58, nearHorizonWrap * 0.88);
+            float smoothDust = darkDust * (1.0 - nearHorizonWrap * 0.92);
+
+            float thermalBand = clamp(smoothWisps * (1.0 - radialU * 0.40) + (dustGrain - 0.5) * 0.30 * (1.0 - nearHorizonWrap), 0.0, 1.0);
             vec3 gargantuaGrad = mix(vec3(0.13, 0.032, 0.008), vec3(0.46, 0.16, 0.045), smoothstep(0.08, 0.34, thermalBand));
             gargantuaGrad = mix(gargantuaGrad, vec3(0.88, 0.26, 0.042), smoothstep(0.30, 0.58, thermalBand));
             gargantuaGrad = mix(gargantuaGrad, vec3(1.00, 0.80, 0.32), smoothstep(0.54, 0.88, thermalBand * (1.0 - radialU * 0.28)));
-            plasmaCol = mix(plasmaCol, gargantuaGrad * (0.72 + 0.88 * wisps) * dopplerGentle, outerMask * 0.82 * isGargantua);
+            plasmaCol = mix(plasmaCol, gargantuaGrad * (0.72 + 0.88 * smoothWisps) * dopplerGentle, outerMask * 0.82 * isGargantua);
 
-            float coolAshFactor = smoothstep(0.42, 0.84, (1.0 - dustFine) * 0.55 + (1.0 - turbMacro) * 0.45);
-            vec3 edgeDarkDustCol = mix(mix(vec3(0.018, 0.014, 0.016), vec3(0.075, 0.086, 0.105), coolAshFactor * 0.75), vec3(0.11, 0.034, 0.010), microGranule2 * 0.45);
-            vec3 innerWarmBrownDust = mix(vec3(0.24, 0.10, 0.038), vec3(0.54, 0.28, 0.11), wisps * 0.65);
+            // Granuli fini multi-scala (grigio-blu, marrone scuro, marrone chiaro) soprattutto verso l'esterno
+            float microGranule3 = fastNoise3(vec3(warpedOrb * 34.0, logR * 11.5 + hit.y * 36.0));
+            float outerGranuleZone = smoothstep(0.24, 0.86, radialU) * (1.0 - innerCoreMask * 0.88) * (1.0 - nearHorizonWrap);
+            float fineGreyBlueMask = smoothstep(0.56, 0.86, microGranule1 * 0.55 + (1.0 - microGranule3) * 0.45) * outerGranuleZone;
+            float fineDarkBrownMask = smoothstep(0.54, 0.85, (1.0 - microGranule2) * 0.58 + microGranule3 * 0.42) * outerGranuleZone;
+            float fineLightBrownMask = smoothstep(0.55, 0.86, (1.0 - microGranule1) * 0.52 + microGranule2 * 0.48) * outerGranuleZone;
+
+            vec3 edgeDarkDustCol = mix(vec3(0.035, 0.012, 0.005), vec3(0.14, 0.045, 0.012), microGranule2);
+            vec3 innerWarmBrownDust = mix(vec3(0.24, 0.10, 0.038), vec3(0.54, 0.28, 0.11), smoothWisps * 0.65);
             float towardCoreBlend = smoothstep(0.58, 0.06, radialU);
-            plasmaCol = mix(plasmaCol, mix(edgeDarkDustCol, innerWarmBrownDust, towardCoreBlend), clamp(darkDust * mix(0.95, 0.62, towardCoreBlend), 0.0, 0.96));
+            plasmaCol = mix(plasmaCol, mix(edgeDarkDustCol, innerWarmBrownDust, towardCoreBlend), clamp(smoothDust * mix(0.88, 0.55, towardCoreBlend), 0.0, 0.92));
 
-            float darkGreyClumpMask = smoothstep(0.46, 0.84, granularNebula * 0.68 + (1.0 - dustClump) * 0.32) * smoothstep(0.14, 0.84, radialU) * (1.0 - innerCoreMask * 0.85);
-            plasmaCol = mix(plasmaCol, mix(vec3(0.042, 0.046, 0.056), vec3(0.12, 0.14, 0.175), microGranule1 * 0.65), clamp(darkGreyClumpMask * 0.62 * isGargantua, 0.0, 0.68));
+            // Alternanza granulosa piccola di grigio-blu, marrone scuro e marrone chiaro
+            plasmaCol = mix(plasmaCol, mix(vec3(0.05, 0.06, 0.08), vec3(0.15, 0.18, 0.23), microGranule3), clamp(fineGreyBlueMask * 0.65 * isGargantua, 0.0, 0.70));
+            plasmaCol = mix(plasmaCol, vec3(0.06, 0.018, 0.005), clamp(fineDarkBrownMask * 0.72 * isGargantua, 0.0, 0.75));
+            plasmaCol = mix(plasmaCol, vec3(0.38, 0.17, 0.055) * (0.75 + 0.50 * dopplerGentle), clamp(fineLightBrownMask * 0.66 * isGargantua, 0.0, 0.70));
 
             vec3 goldAuraCol = mix(blackbody(0.84, uPalette), vec3(1.0, 0.82, 0.34), 0.82);
-            plasmaCol += goldAuraCol * midGoldZone * (0.38 + 0.52 * wisps) * (1.0 - darkDust * 0.55) * vertProf * (0.85 + 0.30 * sameSideBoost);
+            plasmaCol += goldAuraCol * midGoldZone * (0.38 + 0.52 * smoothWisps) * (1.0 - smoothDust * 0.55) * vertProf * (0.85 + 0.30 * sameSideBoost);
             float leftBlueShift = smoothstep(0.08, 0.32, beta * cosTheta) * smoothstep(0.15, 0.65, radialU);
             plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.88, 0.95, 1.08) + vec3(0.10, 0.14, 0.22) * leftBlueShift, leftBlueShift * 0.45);
             vec3 brightWhite = mix(blackbody(0.90, uPalette), vec3(1.0, 0.98, 0.93), 0.94);
-            plasmaCol += brightWhite * (innerWhiteCore * 0.88 + equatorFill * 0.24 * clumpLuminance * innerCoreMask) * (1.0 - darkDust * 0.78) * vertProf * (0.85 + 0.35 * sameSideBoost);
+            plasmaCol += brightWhite * (innerWhiteCore * 0.88 + equatorFill * 0.24 * clumpLuminance * innerCoreMask) * (1.0 - smoothDust * 0.78) * vertProf * (0.85 + 0.35 * sameSideBoost);
 
             accCol += transmittance * plasmaCol * alpha * 1.68;
-            float alphaAtten = alpha * clamp(0.96 + darkDust * 0.038 + innerCoreMask * 0.03, 0.0, 0.998);
+            float alphaAtten = alpha * clamp(0.96 + smoothDust * 0.038 + innerCoreMask * 0.03, 0.0, 0.998);
             transmittance *= (1.0 - alphaAtten);
             if (dot(hit, normalize(ro)) > 0.25 * rs) frontTransmittance *= (1.0 - alphaAtten);
             if (transmittance < 0.005) break;
@@ -397,26 +410,39 @@ precision highp float;
         float impactB = length(L), bCrit = 2.5980762 * rs;
         float frontDiskOcclude = smoothstep(0.02, 0.45, frontTransmittance);
 
-        // Anello fotonico unico, nitidissimo, sottile e continuo (zero refusi o doppi bordi)
+        // Anello fotonico liscio + leggera luce radiante sfumata sul bordo interno del buco nero
         if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
-          float ringRadial = abs(impactB - bCrit);
-          float sharpPhotonRing = exp(-pow(ringRadial / max(0.008, 0.014 * uMass), 2.0));
-          float softPhotonGlow = exp(-pow(ringRadial / max(0.026, 0.055 * uMass), 2.0));
-          accCol += (whiteCoreTint * sharpPhotonRing * 2.35 + goldRadiantTint * softPhotonGlow * 0.55) * frontDiskOcclude;
+          float dB = impactB - bCrit;
+          float sharpPhotonRing = exp(-pow(abs(dB) / max(0.010, 0.016 * uMass), 2.0));
+          float innerRimGlow = exp(-pow((dB + 0.012 * rs) / max(0.032, 0.068 * uMass), 2.0)) * smoothstep(-0.11 * rs, 0.02 * rs, dB);
+          accCol += (whiteCoreTint * sharpPhotonRing * 2.25 + goldRadiantTint * innerRimGlow * 0.68) * frontDiskOcclude;
         }
 
-        // Luce radiante diffusa nello spazio circostante e nella fascia intorno all'anello fotonico
-        if (!hitMiller) {
-          float outsideShadow = smoothstep(-0.02 * rs, 0.06 * rs, impactB - bCrit);
-          float gapGlow = exp(-pow(max(0.0, impactB - bCrit) / max(0.18, 0.48 * uMass), 2.0)) * outsideShadow;
-          float ambientSpaceGlow = exp(-screenR * 1.45) * outsideShadow;
-          vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
-          accCol += radiantMistCol * (gapGlow * 0.24 + ambientSpaceGlow * 0.32) * frontDiskOcclude;
-        }
-
+        // Animazioni di spaghettificazione (scie fluide stirate intorno al bordo bianco)
         if (!captured && !hitMiller) {
+          float bExcess = impactB - bCrit;
+          if (bExcess > 0.015 * rs && bExcess < 0.72 * rs) {
+            float sAng = atan(rotUv.y, rotUv.x);
+            float spinSpeed = uTime * (1.35 + 1.15 * uSpin);
+            float logDist = log(max(0.025, bExcess / max(0.1, rs)));
+            float streak1 = 0.5 + 0.5 * sin(sAng * 3.0 - logDist * 8.5 - spinSpeed);
+            float streak2 = 0.5 + 0.5 * sin(sAng * 5.0 - logDist * 13.0 - spinSpeed * 1.4 + 1.2);
+            float tidalNoise = fastNoise3(vec3(cos(sAng - spinSpeed * 0.45) * 2.4, sin(sAng - spinSpeed * 0.45) * 2.4, logDist * 3.8 + uTime * 0.7));
+            float spaghettiBeam = pow(max(0.0001, streak1 * 0.60 + streak2 * 0.40), 2.8) * smoothstep(0.28, 0.85, tidalNoise);
+            float tidalMask = smoothstep(0.015 * rs, 0.09 * rs, bExcess) * (1.0 - smoothstep(0.28 * rs, 0.72 * rs, bExcess));
+            accCol += mix(goldRadiantTint, whiteCoreTint, 0.68) * spaghettiBeam * tidalMask * 1.35 * transmittance;
+          }
+
           float closeSkyDim = smoothstep(0.56, 1.44, nearScale);
           accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette) * (1.0 - closeSkyDim * 0.90);
+        }
+
+        // Luce radiante diffusa nello spazio circostante
+        if (!hitMiller) {
+          float outsideShadow = smoothstep(-0.04 * rs, 0.08 * rs, impactB - bCrit);
+          float ambientSpaceGlow = exp(-screenR * 1.45) * outsideShadow;
+          vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
+          accCol += radiantMistCol * ambientSpaceGlow * 0.28 * frontDiskOcclude;
         }
 
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
