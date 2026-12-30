@@ -251,96 +251,107 @@ precision highp float;
             transmittance *= (1.0 - alpha * (0.92 + darkDust * 0.06 + farBoost * 0.07));
             if (transmittance < 0.01) break;
           }
-          if (uShowMiller > 0.5 && !hitMiller) {
-            vec3 mRel = pos - millerPos;
-            float segLen = length(seg);
-            vec3 segDir = seg / max(1e-6, segLen);
-            float bM = dot(mRel, segDir);
-            float discM = bM * bM - (dot(mRel, mRel) - millerRad * millerRad);
-            if (discM > 0.0) {
-              float tHitM = -bM - sqrt(discM);
-              if (tHitM >= 0.0 && tHitM <= segLen) {
-                hitMiller = true;
-                vec3 hitPtM = pos + segDir * tHitM;
-                millerDistFromCam = length(hitPtM - ro);
-                vec3 nM = normalize(hitPtM - millerPos);
-                vec3 vM = -segDir;
-
-                float lonM = fract((atan(nM.z, nM.x) + uTime * 0.15) / 6.2831853 + 0.5);
-                float latM = acos(clamp(nM.y, -1.0, 1.0)) / 3.14159265;
-                vec3 texM = (uHasMillerTex > 0.5)
-                  ? (texture2D(uMillerTex, vec2(lonM, latM)).rgb * 0.4
-                   + texture2D(uMillerTex, vec2(fract(lonM + 0.04), clamp(latM + 0.03, 0.01, 0.99))).rgb * 0.3
-                   + texture2D(uMillerTex, vec2(fract(lonM - 0.04), clamp(latM - 0.03, 0.01, 0.99))).rgb * 0.3)
-                  : vec3(0.55);
-                vec3 darkOcean = mix(vec3(0.012, 0.065, 0.11), vec3(0.08, 0.32, 0.44), clamp(dot(texM, vec3(0.333)), 0.0, 1.0));
-
-                vec3 toCenter = normalize(-millerPos + vec3(0.0, 0.12, 0.0));
-                float ndotlM = dot(nM, toCenter);
-                float crescent = smoothstep(-0.02, 0.42, ndotlM);
-                float litPeak = pow(max(ndotlM, 0.0), 1.45);
-                float ndotvM = max(dot(nM, vM), 0.0);
-
-                float limbSoft = smoothstep(0.0, 0.44, ndotvM);
-                limbSoft = limbSoft * limbSoft * (3.0 - 2.0 * limbSoft);
-
-                float rimAtmo = pow(1.0 - ndotvM, 2.2) * smoothstep(0.0, 0.28, ndotvM);
-                vec3 atmoCol = mix(vec3(0.28, 0.68, 0.88), vec3(1.0, 0.92, 0.76), 0.52);
-
-                vec3 planetCol = darkOcean * (0.05 + 1.15 * crescent)
-                               + vec3(0.85, 0.94, 1.0) * litPeak * 0.55
-                               + atmoCol * rimAtmo * (0.14 + 1.45 * crescent);
-
-                accCol += transmittance * planetCol * limbSoft;
-                transmittance *= (1.0 - limbSoft);
-                if (transmittance < 0.01) break;
-              }
-            }
-          }
-          pos = nextPos; vel = nextVel;
-        }
-
-        vec3 whiteCoreTint = mix(blackbody(0.95, uPalette), vec3(1.0, 0.99, 0.95), 0.92);
-        vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.88, 0.54), 0.78);
-        float screenR = length(rotUv);
-
-        if (!hitMiller || millerDistFromCam > camDist) {
-          float impactB = length(L);
-          float bCrit = 2.598 * rs;
-          float dB = impactB - bCrit;
-          float shadowSoftness = mix(0.28 * rs, 0.12 * rs, zoomDarkness);
-          float innerDarkMask = smoothstep(-shadowSoftness, 0.05 * rs, dB);
-          float rimSpread = (dB > 0.0) ? (0.036 * uMass) : (0.075 * uMass);
-          float softRimCore = exp(-pow(dB / max(0.018, rimSpread), 2.0));
-          float softGoldAura = exp(-pow((dB - 0.015 * rs) / max(0.045, 0.11 * uMass), 2.0));
-          float rimBlend = mix(0.25 * (1.0 - zoomDarkness * 0.85), 1.0, innerDarkMask);
-          accCol += (whiteCoreTint * softRimCore * 2.15 + goldRadiantTint * softGoldAura * 1.05) * rimBlend * (0.35 + 0.65 * transmittance);
-        }
-
-        if (!captured && !hitMiller) {
-          float rRatio = minR / max(0.1, rs);
-          if (rRatio > 1.49 && rRatio < 2.55) {
-            float sAng = atan(rotUv.y, rotUv.x);
-            float spinSpeed = uTime * (1.2 + 1.1 * uSpin);
-            float logDist = log(max(0.04, rRatio - 1.45));
-            float spiral1 = 0.5 + 0.5 * sin(sAng * 3.0 - logDist * 7.5 - spinSpeed);
-            float spiral2 = 0.5 + 0.5 * sin(sAng * 5.0 - logDist * 11.0 - spinSpeed * 1.35 + 1.4);
-            float flowNoise = fastNoise3(vec3(cos(sAng - spinSpeed * 0.4) * 2.2, sin(sAng - spinSpeed * 0.4) * 2.2, logDist * 3.5 + uTime * 0.65));
-            float beam = pow(spiral1 * 0.62 + spiral2 * 0.38, 3.2) * smoothstep(0.32, 0.88, flowNoise);
-            float suctionMask = smoothstep(1.49, 1.55, rRatio) * (1.0 - smoothstep(1.85, 2.55, rRatio));
-            accCol += mix(goldRadiantTint, whiteCoreTint, 0.72) * beam * suctionMask * 1.55 * (0.35 + 0.65 * transmittance);
-          }
-
-          accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette);
-          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.26 * (0.25 + 0.75 * transmittance);
-        }
-
-        accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
-        float vig = 1.0 - 0.32 * smoothstep(0.65, 1.45, length(vUv));
-        float dither = (hash21(gl_FragCoord.xy + fract(uTime) * 71.0) - 0.5) / 140.0;
-        gl_FragColor = vec4(clamp(accCol * vig + dither, 0.0, 1.0), 1.0);
+// ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
+    let lastOrientationPortrait = null;
+    const isPortraitScreen = () => {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.type === 'string') {
+        return window.screen.orientation.type.startsWith('portrait');
       }
-    `;
+      return window.innerHeight > window.innerWidth;
+    };
+
+    const updateOrientationLayout = (forceApply = false) => {
+      const isPortrait = isPortraitScreen();
+      const hintEl = document.getElementById('bhHintLine');
+      if (hintEl) hintEl.style.display = isPortrait ? 'none' : 'block';
+      if (forceApply || lastOrientationPortrait !== isPortrait) {
+        lastOrientationPortrait = isPortrait;
+        massVal = isPortrait ? 0.35 : 0.90;
+        syncSliders();
+      }
+    };
+    window.addEventListener('resize', () => updateOrientationLayout(false));
+    window.addEventListener('orientationchange', () => setTimeout(() => updateOrientationLayout(true), 60));
+    if (window.screen && window.screen.orientation) {
+      window.screen.orientation.addEventListener('change', () => updateOrientationLayout(true));
+    }
+
+    const applyPaletteUI = (palVal) => {
+      gl.useProgram(prog);
+      if (uPaletteLoc) gl.uniform1f(uPaletteLoc, palVal);
+      hud.querySelectorAll('#bhPalBtns button').forEach(x => {
+        const act = Math.abs(parseFloat(x.getAttribute('data-pal')) - palVal) < 0.1;
+        x.style.background = act ? 'rgba(212,175,55,0.32)' : 'rgba(15,23,42,0.85)';
+        x.style.borderColor = act ? '#f3e5ab' : 'rgba(148,163,184,0.35)';
+      });
+    };
+
+    const selectBlackHoleType = (idx) => {
+      curIdx = idx;
+      const item = BH_CATALOG[curIdx];
+      document.getElementById('bhSubBadge').textContent = item.subIt;
+      tiltDeg = item.tilt; rollDeg = item.roll; spinVal = item.spin;
+      diskScaleVal = item.diskScale || 1.0;
+      showMillerVal = item.miller ? 1.0 : 0.0;
+      massVal = isPortraitScreen() ? 0.35 : 0.90;
+      syncSliders(); applyPaletteUI(item.pal);
+      const toastCols = ['#f3e5ab', '#fb923c', '#38bdf8', '#f472b6'];
+      showBhToast(item.name, item.subIt, toastCols[item.pal] || '#f3e5ab');
+    };
+    selectBlackHoleType(0);
+    updateOrientationLayout(true);
+
+    document.getElementById('bhTypeSelect').onchange = (e) => selectBlackHoleType(parseInt(e.target.value, 10) || 0);
+    hud.querySelectorAll('#bhPalBtns button').forEach(b => { b.onclick = () => applyPaletteUI(parseFloat(b.getAttribute('data-pal')) || 0.0); });
+
+    topRight.querySelector('#bhProfileBtn').onclick = () => { tiltDeg = 0.0; rollDeg = 0.0; };
+    topRight.querySelector('#bhResetViewBtn').onclick = () => {
+      const item = BH_CATALOG[curIdx];
+      tiltDeg = item.tilt; rollDeg = item.roll; zoomMult = 1.06;
+      updateOrientationLayout(true);
+    };
+
+    // Tasto ✨ Stella: nasconde scritte/badge/titoli lasciando i comandi essenziali
+    const pureBtn = topRight.querySelector('#bhPureBtn');
+    pureBtn.onclick = () => {
+      BH_STATE.pureUniverse = !BH_STATE.pureUniverse;
+      const on = BH_STATE.pureUniverse;
+      document.getElementById('bhSubBadge').style.display = on ? 'none' : 'block';
+      bhToast.style.opacity = '0';
+      hud.style.opacity = on ? '0' : '1';
+      hud.style.pointerEvents = on ? 'none' : 'auto';
+      pureBtn.style.borderColor = on ? '#fef08a' : 'rgba(212,175,55,0.85)';
+      pureBtn.style.background = on
+        ? 'radial-gradient(circle at 30% 25%,rgba(180,83,9,0.92),rgba(5,9,20,0.96))'
+        : 'radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96))';
+    };
+
+    // Tasto 👁️ Occhio: nasconde completamente tutta la UI lasciando solo il buco nero a schermo intero
+    const toggleBhCinema = () => {
+      BH_STATE.cinemaMode = !BH_STATE.cinemaMode;
+      const hideAll = BH_STATE.cinemaMode;
+      topBar.style.display = hideAll ? 'none' : 'flex';
+      hud.style.display = hideAll ? 'none' : 'flex';
+      bhToast.style.opacity = '0';
+      restoreEyeBtn.style.display = hideAll ? 'flex' : 'none';
+    };
+    topRight.querySelector('#bhEyeBtn').onclick = toggleBhCinema;
+    restoreEyeBtn.onclick = toggleBhCinema;
+
+    const closeModalBtnEl = topRight.querySelector('#bhCloseModalBtn');
+    if (closeModalBtnEl) closeModalBtnEl.onclick = () => window.closeBlackHole3D();
+
+    hud.querySelectorAll('#bhSpdBtns button').forEach(b => {
+      b.onclick = () => {
+        const v = parseFloat(b.getAttribute('data-spd'));
+        speedMult = Number.isFinite(v) ? v : 1.0;
+        hud.querySelectorAll('#bhSpdBtns button').forEach(x => {
+          const act = x === b;
+          x.style.background = act ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.85)';
+          x.style.borderColor = act ? '#38bdf8' : 'rgba(148,163,184,0.35)';
+        });
+      };
+    });
 
 
 // ==================== [BLOCCO BH-03A] CATALOGO BUCHI NERI (POSIZIONE UNIFORME, PROPORZIONI REALI & MILLER) ====================
@@ -580,107 +591,6 @@ precision highp float;
     };
     massSlider.oninput = () => { massVal = parseFloat(massSlider.value) || 1.0; syncSliders(); };
     spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
-// ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
-    let lastOrientationPortrait = null;
-    const isPortraitScreen = () => {
-      if (window.screen && window.screen.orientation && typeof window.screen.orientation.type === 'string') {
-        return window.screen.orientation.type.startsWith('portrait');
-      }
-      return window.innerHeight > window.innerWidth;
-    };
-
-    const updateOrientationLayout = (forceApply = false) => {
-      const isPortrait = isPortraitScreen();
-      const hintEl = document.getElementById('bhHintLine');
-      if (hintEl) hintEl.style.display = isPortrait ? 'none' : 'block';
-      if (forceApply || lastOrientationPortrait !== isPortrait) {
-        lastOrientationPortrait = isPortrait;
-        massVal = isPortrait ? 0.35 : 0.90;
-        syncSliders();
-      }
-    };
-    window.addEventListener('resize', () => updateOrientationLayout(false));
-    window.addEventListener('orientationchange', () => setTimeout(() => updateOrientationLayout(true), 60));
-    if (window.screen && window.screen.orientation) {
-      window.screen.orientation.addEventListener('change', () => updateOrientationLayout(true));
-    }
-
-    const applyPaletteUI = (palVal) => {
-      gl.useProgram(prog);
-      if (uPaletteLoc) gl.uniform1f(uPaletteLoc, palVal);
-      hud.querySelectorAll('#bhPalBtns button').forEach(x => {
-        const act = Math.abs(parseFloat(x.getAttribute('data-pal')) - palVal) < 0.1;
-        x.style.background = act ? 'rgba(212,175,55,0.32)' : 'rgba(15,23,42,0.85)';
-        x.style.borderColor = act ? '#f3e5ab' : 'rgba(148,163,184,0.35)';
-      });
-    };
-
-    const selectBlackHoleType = (idx) => {
-      curIdx = idx;
-      const item = BH_CATALOG[curIdx];
-      document.getElementById('bhSubBadge').textContent = item.subIt;
-      tiltDeg = item.tilt; rollDeg = item.roll; spinVal = item.spin;
-      diskScaleVal = item.diskScale || 1.0;
-      showMillerVal = item.miller ? 1.0 : 0.0;
-      massVal = isPortraitScreen() ? 0.35 : 0.90;
-      syncSliders(); applyPaletteUI(item.pal);
-      const toastCols = ['#f3e5ab', '#fb923c', '#38bdf8', '#f472b6'];
-      showBhToast(item.name, item.subIt, toastCols[item.pal] || '#f3e5ab');
-    };
-    selectBlackHoleType(0);
-    updateOrientationLayout(true);
-
-    document.getElementById('bhTypeSelect').onchange = (e) => selectBlackHoleType(parseInt(e.target.value, 10) || 0);
-    hud.querySelectorAll('#bhPalBtns button').forEach(b => { b.onclick = () => applyPaletteUI(parseFloat(b.getAttribute('data-pal')) || 0.0); });
-
-    topRight.querySelector('#bhProfileBtn').onclick = () => { tiltDeg = 0.0; rollDeg = 0.0; };
-    topRight.querySelector('#bhResetViewBtn').onclick = () => {
-      const item = BH_CATALOG[curIdx];
-      tiltDeg = item.tilt; rollDeg = item.roll; zoomMult = 1.06;
-      updateOrientationLayout(true);
-    };
-
-    // Tasto ✨ Stella: nasconde scritte/badge/titoli lasciando i comandi essenziali
-    const pureBtn = topRight.querySelector('#bhPureBtn');
-    pureBtn.onclick = () => {
-      BH_STATE.pureUniverse = !BH_STATE.pureUniverse;
-      const on = BH_STATE.pureUniverse;
-      document.getElementById('bhSubBadge').style.display = on ? 'none' : 'block';
-      bhToast.style.opacity = '0';
-      hud.style.opacity = on ? '0' : '1';
-      hud.style.pointerEvents = on ? 'none' : 'auto';
-      pureBtn.style.borderColor = on ? '#fef08a' : 'rgba(212,175,55,0.85)';
-      pureBtn.style.background = on
-        ? 'radial-gradient(circle at 30% 25%,rgba(180,83,9,0.92),rgba(5,9,20,0.96))'
-        : 'radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96))';
-    };
-
-    // Tasto 👁️ Occhio: nasconde completamente tutta la UI lasciando solo il buco nero a schermo intero
-    const toggleBhCinema = () => {
-      BH_STATE.cinemaMode = !BH_STATE.cinemaMode;
-      const hideAll = BH_STATE.cinemaMode;
-      topBar.style.display = hideAll ? 'none' : 'flex';
-      hud.style.display = hideAll ? 'none' : 'flex';
-      bhToast.style.opacity = '0';
-      restoreEyeBtn.style.display = hideAll ? 'flex' : 'none';
-    };
-    topRight.querySelector('#bhEyeBtn').onclick = toggleBhCinema;
-    restoreEyeBtn.onclick = toggleBhCinema;
-
-    // Tasto ✕ Chiudi: torna al Sistema Solare 3D
-    topRight.querySelector('#bhCloseModalBtn').onclick = () => window.closeBlackHole3D();
-
-    hud.querySelectorAll('#bhSpdBtns button').forEach(b => {
-      b.onclick = () => {
-        const v = parseFloat(b.getAttribute('data-spd'));
-        speedMult = Number.isFinite(v) ? v : 1.0;
-        hud.querySelectorAll('#bhSpdBtns button').forEach(x => {
-          const act = x === b;
-          x.style.background = act ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.85)';
-          x.style.borderColor = act ? '#38bdf8' : 'rgba(148,163,184,0.35)';
-        });
-      };
-    });
     let lastX = 0, lastY = 0, dragging = false, pinchStart = 0;
     can.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
     window.addEventListener('pointermove', e => {
