@@ -196,12 +196,12 @@ precision highp float;
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
 // ==================== [BLOCCO BH-02B — PARTE 2 DI 5: PIANETA DI MILLER IN PRIMO PIANO] ====================
-          if (uShowMiller > 0.5 && !hitMiller && dot(pos - ro, rd) < dot(-ro, rd) + 1.5 * rs) {
+          if (uShowMiller > 0.5 && !hitMiller) {
             vec3 mRel = pos - millerPos;
             float segLen = length(seg);
             vec3 segDir = seg / max(1e-6, segLen);
             float bM = dot(mRel, segDir);
-            float atmoRadM = millerRad * 1.12;
+            float atmoRadM = millerRad * 1.16;
             float discM = bM * bM - (dot(mRel, mRel) - atmoRadM * atmoRadM);
             if (discM > 0.0) {
               float tCloseM = clamp(-bM, 0.0, segLen);
@@ -230,19 +230,18 @@ precision highp float;
                 float litPeak = pow(max(ndotlM, 0.0001), 1.45);
                 float ndotvM = zSphere;
 
-                // Nucleo opaco stabile anti-aliasing (zero sfarfallio sul bianco e zero artefatti sul buco nero)
-                float coreMaskM = smoothstep(1.01, 0.86, rhoM);
+                float coreMaskM = smoothstep(1.02, 0.85, rhoM);
                 coreMaskM = coreMaskM * coreMaskM * (3.0 - 2.0 * coreMaskM);
 
                 float invV = max(0.0001, 1.0 - ndotvM);
-                float rimAtmo = pow(invV, 2.4) * smoothstep(1.12, 0.86, rhoM);
+                float rimAtmo = pow(invV, 2.3) * smoothstep(1.16, 0.85, rhoM);
                 vec3 atmoCol = mix(vec3(0.26, 0.72, 1.0), vec3(1.0, 0.93, 0.78), 0.48);
 
                 vec3 planetCol = darkOcean * (0.04 + 1.15 * crescent)
                                + vec3(0.85, 0.94, 1.0) * litPeak * 0.48
-                               + atmoCol * rimAtmo * (0.24 + 1.10 * crescent);
+                               + atmoCol * rimAtmo * (0.24 + 1.15 * crescent);
 
-                float totalAlphaM = clamp(max(coreMaskM, rimAtmo * 0.65), 0.0, 1.0);
+                float totalAlphaM = clamp(max(coreMaskM, rimAtmo * 0.70), 0.0, 1.0);
                 accCol += transmittance * planetCol * totalAlphaM;
                 transmittance *= (1.0 - coreMaskM);
                 if (transmittance < 0.01) break;
@@ -402,13 +401,12 @@ precision highp float;
         float impactB = length(L), bCrit = 2.5980762 * rs;
         float frontDiskOcclude = smoothstep(0.02, 0.45, frontTransmittance);
 
-        // Bordo bianco puro del buco nero, continuo e privo di qualsiasi linea o refuso interno
+        // Anello bianco sfumato simmetricamente su entrambi i lati (interno ed esterno) senza alcun refuso
         if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
           float dB = impactB - bCrit;
-          float bridgeFill = smoothstep(-0.022 * rs, 0.008 * rs, dB) * (1.0 - smoothstep(0.015 * rs, 0.068 * rs, dB));
-          float pureWhiteRing = exp(-pow(dB / max(0.012, 0.020 * uMass), 2.0));
-          float whiteBand = max(pureWhiteRing, bridgeFill * 0.92);
-          accCol += whiteCoreTint * whiteBand * 2.25 * frontDiskOcclude;
+          float softWhiteCore = exp(-pow(dB / max(0.022, 0.044 * uMass), 2.0));
+          float softWhiteFeather = exp(-pow(dB / max(0.048, 0.095 * uMass), 2.0));
+          accCol += whiteCoreTint * (softWhiteCore * 1.85 + softWhiteFeather * 0.65) * frontDiskOcclude;
         }
 
         // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco + bagliore ripristinato
