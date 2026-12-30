@@ -931,29 +931,6 @@ precision highp float;
     wrap._startLoop();
   };
 
-  function injectBlackHoleButtonInSolar3D() {
-    const list = document.getElementById('s3dBodyDropdownList');
-    if (!list || document.getElementById('s3dOpenBlackHoleBtn')) return;
-    const isEnLang = (document.documentElement.lang || '').toLowerCase().startsWith('en');
-    const btn = document.createElement('button');
-    btn.id = 's3dOpenBlackHoleBtn';
-    btn.type = 'button';
-    btn.style.cssText = 'display:flex;align-items:center;justify-content:space-between;width:calc(100% - 10px);margin-left:10px;padding:6.5px 8px;border-radius:8px;border:1px solid rgba(251,146,60,0.68);background:linear-gradient(135deg,rgba(180,83,9,0.28),rgba(5,9,20,0.82));color:#fed7aa;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;text-align:left;margin-bottom:2px;';
-    btn.innerHTML = `<span>⚫ ${isEnLang ? 'Black Holes 3D (Gargantua / EHT)' : 'Buchi Neri 3D (Gargantua / EHT)'}</span><span style="font-size:7.5px;color:#fdba74;">3D</span>`;
-    btn.onclick = () => { if (typeof window.openBlackHole3D === 'function') window.openBlackHole3D(); };
-
-    const galBtn = document.getElementById('s3dSelectGalacticBtn');
-    if (galBtn && galBtn.nextSibling) list.insertBefore(btn, galBtn.nextSibling);
-    else list.insertBefore(btn, list.firstChild);
-  }
-
-  document.addEventListener('click', (e) => {
-    if (e.target && (e.target.id === 's3d-left-toggle' || e.target.closest('#s3d-left-toggle'))) {
-      requestAnimationFrame(injectBlackHoleButtonInSolar3D);
-    }
-  });
-})();
-
   // ==================== INIEZIONE AUTOMATICA TASTO NEL MENU "OGGETTI CELESTI" DI SOLAR 3D ====================
   let injectTimer = null;
   function injectBlackHoleButtonInSolar3D() {
@@ -998,5 +975,7 @@ precision highp float;
   }
 })();
 </script>
+</body>
+</html>
 </body>
 </html>
