@@ -159,6 +159,7 @@ precision highp float;
         vec3 L = cross(pos, vel);
         float h2 = dot(L, L);
         float viewSide = sign(uTilt + 0.0001), zoomDarkness = smoothstep(0.90, 1.65, uZoom);
+        float distLod = smoothstep(0.32, 0.95, uZoom * max(0.35, uMass));
 
         for (int i = 0; i < 110; i++) {
           float r = length(pos);
@@ -195,16 +196,20 @@ precision highp float;
             float ang = atan(hit.z, hit.x), phase = ang - uTime * (0.85 + 0.45 * uSpin);
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
             float tightRings = (48.0 / rNorm) - (20.0 * logR), swirl = phase + logR * 1.15;
+            float flowDrift = uTime * (0.42 + 0.25 * uSpin);
 
-            float dustGrain = fastNoise3(vec3(cos(swirl) * 1.65, sin(swirl) * 1.65, tightRings * 0.18 + hit.y * 2.0));
-            float dustFine = fastNoise3(vec3(cos(swirl * 2.0) * 3.8, sin(swirl * 2.0) * 3.8, tightRings * 0.45 - hit.y * 5.0));
+            float dustGrain = fastNoise3(vec3(cos(swirl) * 1.55, sin(swirl) * 1.55, tightRings * 0.16 + hit.y * 1.8));
+            float dustFineRaw = fastNoise3(vec3(cos(swirl * 2.0) * 3.6, sin(swirl * 2.0) * 3.6, tightRings * 0.42 - hit.y * 4.5));
+            float dustFine = mix(dustGrain, dustFineRaw, distLod);
 
-            float warp = (dustGrain - 0.5) * 2.1;
-            float ring1 = 0.5 + 0.5 * sin(tightRings * 1.25 + warp), ring2 = 0.5 + 0.5 * cos(tightRings * 2.25 + warp * 1.1);
-            float clumps = smoothstep(0.12, 0.88, dustGrain + sin(phase * 2.0 + dustGrain * 1.8) * 0.12);
-            float wisps = smoothstep(0.08, 0.92, (ring1 * 0.55 + ring2 * 0.25) * (0.58 + 0.72 * clumps) + dustGrain * 0.30);
+            float warp = (dustGrain - 0.5) * mix(1.35, 2.1, distLod);
+            float ring1 = 0.5 + 0.5 * sin(tightRings * 1.18 + warp - flowDrift);
+            float ring2 = 0.5 + 0.5 * cos(tightRings * 2.10 + warp * 1.05 - flowDrift * 1.35);
+            float clumps = smoothstep(0.12, 0.88, dustGrain + sin(phase * 2.0 + dustGrain * 1.8) * (0.06 + 0.06 * distLod));
+            float ringMix = mix(ring1 * 0.72 + 0.14, ring1 * 0.55 + ring2 * 0.25, distLod);
+            float wisps = smoothstep(0.08, 0.92, ringMix * (0.58 + 0.72 * clumps) + dustGrain * 0.30);
 
-            float yJagged = hit.y + (dustGrain - 0.5) * 0.075 * uMass + (dustFine - 0.5) * 0.04 * uMass;
+            float yJagged = hit.y + (dustGrain - 0.5) * 0.075 * uMass + (dustFine - 0.5) * 0.04 * uMass * distLod;
             float vertNorm = abs(yJagged) / max(0.01, halfH * (0.78 + 0.42 * dustGrain));
             float vertProf = crossedPlane ? 1.0 : exp(-vertNorm * vertNorm * 2.15);
 
@@ -309,8 +314,9 @@ precision highp float;
             float logDist = log(max(0.04, rRatio - 1.45));
             float spiral1 = 0.5 + 0.5 * sin(sAng * 3.0 - logDist * 7.5 - spinSpeed);
             float spiral2 = 0.5 + 0.5 * sin(sAng * 5.0 - logDist * 11.0 - spinSpeed * 1.35 + 1.4);
+            float spiralMix = mix(spiral1 * 0.82 + 0.18, spiral1 * 0.62 + spiral2 * 0.38, distLod);
             float flowNoise = fastNoise3(vec3(cos(sAng - spinSpeed * 0.4) * 2.2, sin(sAng - spinSpeed * 0.4) * 2.2, logDist * 3.5 + uTime * 0.65));
-            float beam = pow(spiral1 * 0.62 + spiral2 * 0.38, 3.2) * smoothstep(0.32, 0.88, flowNoise);
+            float beam = pow(spiralMix, 3.2) * smoothstep(0.32, 0.88, flowNoise);
             float suctionMask = smoothstep(1.49, 1.55, rRatio) * (1.0 - smoothstep(1.85, 2.55, rRatio));
             accCol += mix(goldRadiantTint, whiteCoreTint, 0.72) * beam * suctionMask * 1.55 * (0.35 + 0.65 * transmittance);
           }
@@ -325,7 +331,6 @@ precision highp float;
         gl_FragColor = vec4(clamp(accCol * vig + dither, 0.0, 1.0), 1.0);
       }
     `;
-
 
 // ==================== [BLOCCO BH-03A] CATALOGO BUCHI NERI (POSIZIONE UNIFORME, PROPORZIONI REALI & MILLER) ====================
     const BH_CATALOG = [
