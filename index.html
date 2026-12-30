@@ -93,22 +93,22 @@ precision highp float;
 // ==================== [BLOCCO BH-02A] PALETTE ASTROFISICHE REALI (GARGANTUA BRONZO-PLATINO) ====================
       vec3 blackbody(float t, float pal) {
         t = clamp(t, 0.0, 1.0);
-        // Palette 0: Gargantua (INTATTA)
+        // Palette 0: Gargantua — bordo freddo grigio-azzurro/marroncino -> arancio-ambra -> giallo dorato -> nucleo bianco
         vec3 c0 = vec3(0.08, 0.11, 0.16), c1 = vec3(0.30, 0.20, 0.14), c2 = vec3(0.72, 0.34, 0.11);
         vec3 c3 = vec3(0.96, 0.68, 0.24), c4 = vec3(1.00, 0.92, 0.68), c5 = vec3(1.00, 0.99, 0.97);
 
         if (pal > 0.5 && pal < 1.5) {
-          // Palette 1: NASA / EHT (Sgr A* & M87*) — bordo bruno-ardesia -> rosso-cremisi -> arancio-fuoco -> giallo-oro -> bianco caldo
-          c0 = vec3(0.06, 0.04, 0.05); c1 = vec3(0.38, 0.09, 0.03); c2 = vec3(0.88, 0.22, 0.02);
-          c3 = vec3(1.00, 0.54, 0.07); c4 = vec3(1.00, 0.86, 0.38); c5 = vec3(1.00, 0.98, 0.90);
+          // Palette 1: NASA / EHT — bruno-ardesia -> ruggine ambrata naturale -> arancio-rame -> oro solare -> bianco caldo
+          c0 = vec3(0.06, 0.05, 0.06); c1 = vec3(0.36, 0.13, 0.05); c2 = vec3(0.78, 0.34, 0.08);
+          c3 = vec3(0.98, 0.62, 0.16); c4 = vec3(1.00, 0.88, 0.48); c5 = vec3(1.00, 0.98, 0.92);
         } else if (pal > 1.5 && pal < 2.5) {
-          // Palette 2: Quasar / Cygnus X-1 (Raggi X) — bordo indaco-notte -> blu cobalto -> ciano ionizzato -> azzurro-platino -> bianco UV
-          c0 = vec3(0.03, 0.05, 0.12); c1 = vec3(0.08, 0.22, 0.58); c2 = vec3(0.14, 0.52, 0.94);
-          c3 = vec3(0.42, 0.82, 1.00); c4 = vec3(0.80, 0.95, 1.00); c5 = vec3(0.98, 0.99, 1.00);
+          // Palette 2: Quasar / Cygnus X-1 — indaco-ardesia -> blu cobalto -> ciano ionizzato -> azzurro-platino -> bianco UV
+          c0 = vec3(0.03, 0.05, 0.12); c1 = vec3(0.09, 0.23, 0.56); c2 = vec3(0.16, 0.52, 0.92);
+          c3 = vec3(0.44, 0.82, 1.00); c4 = vec3(0.80, 0.95, 1.00); c5 = vec3(0.98, 0.99, 1.00);
         } else if (pal > 2.5) {
-          // Palette 3: TON 618 (IR / UV Ultramassiccio) — bordo bordeaux-viola -> magenta-cremisi -> arancio-pesca -> oro-rosa -> bianco platino
-          c0 = vec3(0.08, 0.02, 0.07); c1 = vec3(0.44, 0.07, 0.22); c2 = vec3(0.88, 0.24, 0.24);
-          c3 = vec3(1.00, 0.62, 0.32); c4 = vec3(1.00, 0.88, 0.72); c5 = vec3(1.00, 0.99, 0.98);
+          // Palette 3: TON 618 (IR / UV) — ardesia-prugna -> bronzo-malva naturale -> ambra-corallo -> oro-pesca -> bianco platino
+          c0 = vec3(0.07, 0.04, 0.08); c1 = vec3(0.38, 0.16, 0.22); c2 = vec3(0.78, 0.38, 0.24);
+          c3 = vec3(0.98, 0.68, 0.38); c4 = vec3(1.00, 0.90, 0.74); c5 = vec3(1.00, 0.99, 0.98);
         }
 
         vec3 c = mix(c0, c1, smoothstep(0.00, 0.22, t));
@@ -118,18 +118,36 @@ precision highp float;
         return mix(c, c5, smoothstep(0.82, 1.00, t));
       }
 
-      vec3 bgSky(vec3 dir, float centerGlow, float pal) {
-        vec3 sky = mix(vec3(0.002, 0.003, 0.006), (pal < 1.5) ? vec3(0.024, 0.015, 0.009) : vec3(0.010, 0.018, 0.034), centerGlow * 0.5);
-        vec3 p = dir * 115.0, id = floor(p), f = fract(p) - 0.5;
+      vec3 evalStarLayer(vec3 dir, float scale, float stretchTangential) {
+        vec3 p = dir * scale, id = floor(p), f = fract(p) - 0.5;
         float h = hash31(id);
-        if (h > 0.95) {
-          vec3 offset = (vec3(hash31(id + 1.3), hash31(id + 2.7), hash31(id + 4.1)) - 0.5) * 0.5;
-          float st = smoothstep(0.14, 0.0, length(f - offset)) * smoothstep(0.95, 0.999, h);
-          sky += mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.91, 0.76), fract(h * 41.0)) * st * 1.2;
+        vec3 col = vec3(0.0);
+        if (h > 0.945) {
+          vec3 offset = (vec3(hash31(id + 1.3), hash31(id + 2.7), hash31(id + 4.1)) - 0.5) * 0.48;
+          vec3 d = f - offset;
+          // Taglio tangenziale (gravitational shear): stira le stelle in archi di Einstein intorno al buco nero
+          vec3 rDir = normalize(dir + vec3(1e-5));
+          float dRad = dot(d, rDir);
+          vec3 dTan = d - rDir * dRad;
+          float stretchedDist = length(dTan / (1.0 + stretchTangential * 4.5) + rDir * (dRad * (1.0 + stretchTangential * 1.6)));
+          float st = smoothstep(0.15, 0.0, stretchedDist) * smoothstep(0.945, 0.999, h);
+          vec3 starTint = mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.91, 0.76), fract(h * 41.0));
+          col += starTint * st * (1.2 + stretchTangential * 1.45);
+        }
+        return col;
+      }
+
+      vec3 bgSky(vec3 dir, float centerGlow, float pal, float lensWarp) {
+        vec3 sky = mix(vec3(0.002, 0.003, 0.006), (pal < 1.5) ? vec3(0.024, 0.015, 0.009) : vec3(0.010, 0.018, 0.034), centerGlow * 0.5);
+        // Campo stellare primario stirato tangenzialmente dalla lente gravitazionale
+        sky += evalStarLayer(dir, 115.0, lensWarp);
+        // Immagine secondaria speculare (archi di Einstein riflessi sul bordo interno dell'anello)
+        if (lensWarp > 0.04) {
+          vec3 mirrorDir = normalize(vec3(-dir.x, -dir.y, dir.z));
+          sky += evalStarLayer(mirrorDir, 92.0, lensWarp * 1.35) * lensWarp * 0.85;
         }
         return sky;
       }
-
 
 
 // ==================== [BLOCCO BH-02B — PARTE 1 DI 5: CAMERA, GEODETICHE & INIZIO CICLO] ====================
