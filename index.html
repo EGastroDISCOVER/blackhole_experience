@@ -391,6 +391,7 @@ precision highp float;
       }
     ];
 // ==================== [BLOCCO BH-03B] UI EGASTRO, PULSANTI STELLA/OCCHIO/CHIUDI & SCHEDA INFO ====================
+// ==================== [BLOCCO BH-03B] UI EGASTRO, PULSANTI STELLA/OCCHIO/CHIUDI & SCHEDA INFO ====================
     let curIdx = 0;
     const wrap = document.createElement('div');
     wrap.id = 'egastro-bh-3d-modal';
@@ -443,9 +444,9 @@ precision highp float;
         <div id="bhSubBadge" style="font-family:Orbitron,sans-serif;font-size:8.5px;font-weight:700;color:#7dd3fc;padding:2px 6px;border-radius:6px;background:rgba(5,9,20,0.85);width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
       </div>
       <div style="display:flex;align-items:center;gap:4px;pointer-events:auto;flex-shrink:0;margin-left:auto;">
-        <button id="bhProfileBtn" type="button" title="Vista di profilo (0°)" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.55);background:rgba(5,9,20,0.92);color:#7dd3fc;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">👁️ Profilo</button>
+        <button id="bhProfileBtn" type="button" title="Vista di profilo (0°)" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.55);background:rgba(5,9,20,0.92);color:#7dd3fc;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">⏤ Profilo</button>
         <button id="bhResetViewBtn" type="button" title="Ripristina inquadratura" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(212,175,55,0.55);background:rgba(5,9,20,0.92);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">⊕ Reset</button>
-        <button id="bhInfoOpenBtn" type="button" title="Scheda scientifica" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.75);background:rgba(14,116,144,0.65);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">ℹ️ Info</button>
+        <button id="bhInfoOpenBtn" type="button" title="Scheda scientifica" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.75);background:rgba(14,116,144,0.65);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">ⓘ Info</button>
         <button id="bhPureBtn" type="button" title="Nascondi scritte e badge" style="${roundBtnBase}${styleStarBtn}">${svgStar}</button>
         <button id="bhEyeBtn" type="button" title="Nascondi tutto l'HUD" style="${roundBtnBase}${styleEyeBtn}">${svgEye}</button>
         <button id="bhCloseModalBtn" type="button" title="Torna al Sistema Solare 3D" style="${roundBtnBase}${styleClsBtn}">${svgCls}</button>
@@ -453,16 +454,6 @@ precision highp float;
     `;
     wrap.appendChild(topBar);
     const topRight = topBar;
-    const rotateHint = document.createElement('div');
-    rotateHint.id = 'bhRotateHint';
-    rotateHint.style.cssText = 'display:none;position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:6;width:min(92vw,360px);padding:6px 10px;border-radius:10px;background:rgba(5,9,20,0.94);border:1px solid rgba(212,175,55,0.65);color:#f3e5ab;font-size:10.5px;font-weight:700;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,0.75);';
-    rotateHint.innerHTML = `<span style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">📱↻</span><span>Ruota lo schermo in orizzontale per la vista completa</span></span><button id="bhCloseRotateHint" type="button" style="background:none;border:none;color:#94a3b8;font-size:13px;font-weight:900;cursor:pointer;padding:0 2px;">✕</button>`;
-    wrap.appendChild(rotateHint);
-    let rotateHintDismissed = false;
-    rotateHint.querySelector('#bhCloseRotateHint').onclick = () => {
-      rotateHintDismissed = true;
-      rotateHint.style.display = 'none';
-    };
 
     const restoreEyeBtn = document.createElement('button');
     restoreEyeBtn.id = 'bhRestoreEyeBtn';
@@ -497,6 +488,7 @@ precision highp float;
     renderInfoModal();
     topRight.querySelector('#bhInfoOpenBtn').onclick = () => { renderInfoModal(); infoCard.style.display = 'flex'; };
     infoCard.onclick = e => { if (e.target === infoCard) infoCard.style.display = 'none'; };
+
 
 
 // ==================== [BLOCCO BH-04] CURSORI MASSA/ROTAZIONE & SETUP WEBGL + TEXTURE ENCELADO ====================
@@ -577,18 +569,20 @@ precision highp float;
     massSlider.oninput = () => { massVal = parseFloat(massSlider.value) || 1.0; syncSliders(); };
     spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
 // ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
-    const updateOrientationLayout = () => {
+    let lastOrientationPortrait = null;
+    const updateOrientationLayout = (forceApply = false) => {
       const winW = window.innerWidth, winH = window.innerHeight;
       const isPortrait = winH > winW && winW < 900;
       const hintEl = document.getElementById('bhHintLine');
       if (hintEl) hintEl.style.display = isPortrait ? 'none' : 'block';
-      if (rotateHint) {
-        const showHint = isPortrait && !rotateHintDismissed && !BH_STATE.cinemaMode && !BH_STATE.pureUniverse;
-        rotateHint.style.display = showHint ? 'flex' : 'none';
+      if (forceApply || lastOrientationPortrait !== isPortrait) {
+        lastOrientationPortrait = isPortrait;
+        massVal = isPortrait ? 0.35 : 0.90;
+        syncSliders();
       }
     };
-    window.addEventListener('resize', updateOrientationLayout);
-    window.addEventListener('orientationchange', updateOrientationLayout);
+    window.addEventListener('resize', () => updateOrientationLayout(false));
+    window.addEventListener('orientationchange', () => updateOrientationLayout(false));
 
     const applyPaletteUI = (palVal) => {
       gl.useProgram(prog);
@@ -612,15 +606,19 @@ precision highp float;
       showBhToast(item.name, item.subIt, toastCols[item.pal] || '#f3e5ab');
     };
     selectBlackHoleType(0);
-    updateOrientationLayout();
+    updateOrientationLayout(true);
 
-    document.getElementById('bhTypeSelect').onchange = (e) => selectBlackHoleType(parseInt(e.target.value, 10) || 0);
+    document.getElementById('bhTypeSelect').onchange = (e) => {
+      selectBlackHoleType(parseInt(e.target.value, 10) || 0);
+      updateOrientationLayout(true);
+    };
     hud.querySelectorAll('#bhPalBtns button').forEach(b => { b.onclick = () => applyPaletteUI(parseFloat(b.getAttribute('data-pal')) || 0.0); });
 
     topRight.querySelector('#bhProfileBtn').onclick = () => { tiltDeg = 0.0; rollDeg = 0.0; };
     topRight.querySelector('#bhResetViewBtn').onclick = () => {
       const item = BH_CATALOG[curIdx];
       tiltDeg = item.tilt; rollDeg = item.roll; zoomMult = 1.06;
+      updateOrientationLayout(true);
     };
 
     // Tasto ✨ Stella: nasconde scritte/badge/titoli lasciando i comandi essenziali
@@ -636,7 +634,6 @@ precision highp float;
       pureBtn.style.background = on
         ? 'radial-gradient(circle at 30% 25%,rgba(180,83,9,0.92),rgba(5,9,20,0.96))'
         : 'radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96))';
-      updateOrientationLayout();
     };
 
     // Tasto 👁️ Occhio: nasconde completamente tutta la UI lasciando solo il buco nero a schermo intero
@@ -647,7 +644,6 @@ precision highp float;
       hud.style.display = hideAll ? 'none' : 'flex';
       bhToast.style.opacity = '0';
       restoreEyeBtn.style.display = hideAll ? 'flex' : 'none';
-      updateOrientationLayout();
     };
     topRight.querySelector('#bhEyeBtn').onclick = toggleBhCinema;
     restoreEyeBtn.onclick = toggleBhCinema;
@@ -767,4 +763,3 @@ precision highp float;
 </script>
 </body>
 </html>
-
