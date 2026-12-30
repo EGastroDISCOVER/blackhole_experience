@@ -397,7 +397,7 @@ precision highp float;
             if (transmittance < 0.005) break;
           }
 
-// ==================== [BLOCCO BH-02B — PARTE 5B DI 5: GETTI, ANELLO FOTONICO PULITO & CHIUSURA] ====================
+// ==================== [BLOCCO BH-02B — PARTE 5B DI 5: GETTI, NUOVO BORDO COPRENTE & CHIUSURA] ====================
           if (uShowJet > 0.5) {
             float sameHemi = step(0.0, hit.y * ro.y), topDownOpen = smoothstep(0.38, 0.92, abs(uTilt)) * sameHemi;
             float jetOriginMask = mix(smoothstep(rs * 2.50, rs * 2.74, length(L)), 1.0, topDownOpen);
@@ -418,8 +418,7 @@ precision highp float;
                 accCol += transmittance * jetCol * jetDens;
                 float jetAtten = clamp(jetDens * 0.42, 0.0, 0.55);
                 transmittance *= (1.0 - jetAtten);
-                // Se il getto è davanti al piano del buco nero, oscura anche l'anello fotonico dietro di esso
-                if (dot(hit, normalize(ro)) > 0.0) frontTransmittance *= (1.0 - jetAtten * 1.45);
+                if (dot(hit, normalize(ro)) > 0.0) frontTransmittance *= (1.0 - jetAtten * 1.5);
                 if (transmittance < 0.01) break;
               }
             }
@@ -431,21 +430,12 @@ precision highp float;
         vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.84, 0.38), 0.84);
         float screenR = length(rotUv), ringPlaneDist = dot(-ro, rd);
         float impactB = length(L), bCrit = 2.5980762 * rs;
-        float frontDiskOcclude = smoothstep(0.02, 0.55, clamp(frontTransmittance, 0.0, 1.0));
+        float frontDiskOcclude = smoothstep(0.05, 0.65, clamp(frontTransmittance, 0.0, 1.0));
 
-        // Ricostruzione pulita dell'anello fotonico: un'unica gaussiana morbida centrata su bCrit, senza maschere scure
-        if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
-          float dB = impactB - bCrit;
-          float softPhotonRing = exp(-pow(dB / max(0.042, 0.072 * uMass), 2.0));
-          // Sfuma con la trasmittanza residua così non si sovrappone mai al plasma già opaco né lascia buchi neri
-          float ringVis = softPhotonRing * frontDiskOcclude * mix(0.22, 1.0, transmittance);
-          accCol += whiteCoreTint * ringVis * 1.35;
-        }
-
-        // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco + raccordo continuo dall'orizzonte
+        // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco
         if (!captured && !hitMiller) {
           float bExcess = impactB - bCrit;
-          if (bExcess > -0.02 * rs && bExcess < 0.78 * rs) {
+          if (bExcess > -0.05 * rs && bExcess < 0.78 * rs) {
             float bSafe = max(0.0, bExcess);
             float sAng = atan(rotUv.y, rotUv.x) * viewSide;
             float spinSpeed = uTime * (1.15 + 0.95 * uSpin);
@@ -454,7 +444,7 @@ precision highp float;
             float streak2 = 0.5 + 0.5 * sin(sAng * 5.0 + logDist * 11.5 + spinSpeed * 1.35 + 1.2);
             float tidalNoise = fastNoise3(vec3(cos(sAng + spinSpeed * 0.45) * 2.3, sin(sAng + spinSpeed * 0.45) * 2.3, logDist * 3.6 + uTime * 0.65));
             float spaghettiBeam = pow(max(0.0001, streak1 * 0.60 + streak2 * 0.40), 2.6) * smoothstep(0.28, 0.85, tidalNoise);
-            float tidalMask = smoothstep(-0.01 * rs, 0.07 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
+            float tidalMask = smoothstep(-0.02 * rs, 0.08 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
             float spaghettiGlow = exp(-pow(bSafe / max(0.08, 0.24 * uMass), 2.0));
             accCol += (mix(goldRadiantTint, whiteCoreTint, 0.62) * spaghettiBeam * tidalMask * 1.45 + goldRadiantTint * spaghettiGlow * 0.72) * transmittance;
           }
@@ -468,6 +458,21 @@ precision highp float;
           float ambientSpaceGlow = exp(-screenR * 1.45) * outsideShadow;
           vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
           accCol += radiantMistCol * ambientSpaceGlow * 0.28 * frontDiskOcclude;
+        }
+
+        // RICOSTRUZIONE DA ZERO DEL BORDO COPRENTE SOPRA L'OMBRA DEL BUCO NERO
+        // (eseguito per ultimo prima del tone-mapping: sigilla l'ombra e dipinge il bordo bianco-oro senza alcuna linea sottostante)
+        if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
+          float dB = impactB - bCrit;
+          // 1. Disco nero coprente: cancella qualsiasi artefatto o riga frastagliata all'interno del bordo dell'ombra
+          float blackShadowSeal = (1.0 - smoothstep(-0.025 * rs, 0.025 * rs, dB)) * frontDiskOcclude;
+          accCol = mix(accCol, vec3(0.0), blackShadowSeal);
+
+          // 2. Nuovo bordo luminoso ricostruito esattamente a cavallo della soglia dB = 0
+          float newRingCore = exp(-pow((dB - 0.012 * rs) / max(0.026, 0.042 * uMass), 2.0));
+          float newRingHalo = exp(-pow((dB - 0.024 * rs) / max(0.055, 0.088 * uMass), 2.0));
+          vec3 newRingCol = mix(goldRadiantTint, whiteCoreTint, newRingCore) * (newRingCore * 1.55 + newRingHalo * 0.55);
+          accCol += newRingCol * frontDiskOcclude;
         }
 
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
