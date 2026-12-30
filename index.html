@@ -623,6 +623,108 @@ precision highp float;
     };
     massSlider.oninput = () => { massVal = parseFloat(massSlider.value) || 1.0; syncSliders(); };
     spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
+// ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
+    let lastOrientationPortrait = null;
+    const isPortraitScreen = () => {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.type === 'string') {
+        return window.screen.orientation.type.startsWith('portrait');
+      }
+      return window.innerHeight > window.innerWidth;
+    };
+
+    const updateOrientationLayout = (forceApply = false) => {
+      const isPortrait = isPortraitScreen();
+      const hintEl = document.getElementById('bhHintLine');
+      if (hintEl) hintEl.style.display = isPortrait ? 'none' : 'block';
+      if (forceApply || lastOrientationPortrait !== isPortrait) {
+        lastOrientationPortrait = isPortrait;
+        massVal = isPortrait ? 0.35 : 0.90;
+        syncSliders();
+      }
+    };
+    window.addEventListener('resize', () => updateOrientationLayout(false));
+    window.addEventListener('orientationchange', () => setTimeout(() => updateOrientationLayout(true), 60));
+    if (window.screen && window.screen.orientation) {
+      window.screen.orientation.addEventListener('change', () => updateOrientationLayout(true));
+    }
+
+    const applyPaletteUI = (palVal) => {
+      gl.useProgram(prog);
+      if (uPaletteLoc) gl.uniform1f(uPaletteLoc, palVal);
+      hud.querySelectorAll('#bhPalBtns button').forEach(x => {
+        const act = Math.abs(parseFloat(x.getAttribute('data-pal')) - palVal) < 0.1;
+        x.style.background = act ? 'rgba(212,175,55,0.32)' : 'rgba(15,23,42,0.85)';
+        x.style.borderColor = act ? '#f3e5ab' : 'rgba(148,163,184,0.35)';
+      });
+    };
+
+    const selectBlackHoleType = (idx) => {
+      curIdx = idx;
+      const item = BH_CATALOG[curIdx];
+      document.getElementById('bhSubBadge').textContent = item.subIt;
+      tiltDeg = item.tilt; rollDeg = item.roll; spinVal = item.spin;
+      diskScaleVal = item.diskScale || 1.0;
+      showMillerVal = item.miller ? 1.0 : 0.0;
+      showJetVal = item.jet ? 1.0 : 0.0;
+      massVal = isPortraitScreen() ? 0.35 : 0.90;
+      syncSliders(); applyPaletteUI(item.pal);
+      const toastCols = ['#f3e5ab', '#fb923c', '#38bdf8', '#f472b6'];
+      showBhToast(item.name, item.subIt, toastCols[item.pal] || '#f3e5ab');
+    };
+    selectBlackHoleType(0);
+    updateOrientationLayout(true);
+
+    document.getElementById('bhTypeSelect').onchange = (e) => selectBlackHoleType(parseInt(e.target.value, 10) || 0);
+    hud.querySelectorAll('#bhPalBtns button').forEach(b => { b.onclick = () => applyPaletteUI(parseFloat(b.getAttribute('data-pal')) || 0.0); });
+
+    topRight.querySelector('#bhProfileBtn').onclick = () => { tiltDeg = 0.0; rollDeg = 0.0; };
+    topRight.querySelector('#bhResetViewBtn').onclick = () => {
+      const item = BH_CATALOG[curIdx];
+      tiltDeg = item.tilt; rollDeg = item.roll; zoomMult = 1.06;
+      updateOrientationLayout(true);
+    };
+
+    // Tasto ✨ Stella: nasconde scritte/badge/titoli lasciando i comandi essenziali
+    const pureBtn = topRight.querySelector('#bhPureBtn');
+    pureBtn.onclick = () => {
+      BH_STATE.pureUniverse = !BH_STATE.pureUniverse;
+      const on = BH_STATE.pureUniverse;
+      document.getElementById('bhSubBadge').style.display = on ? 'none' : 'block';
+      bhToast.style.opacity = '0';
+      hud.style.opacity = on ? '0' : '1';
+      hud.style.pointerEvents = on ? 'none' : 'auto';
+      pureBtn.style.borderColor = on ? '#fef08a' : 'rgba(212,175,55,0.85)';
+      pureBtn.style.background = on
+        ? 'radial-gradient(circle at 30% 25%,rgba(180,83,9,0.92),rgba(5,9,20,0.96))'
+        : 'radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96))';
+    };
+
+    // Tasto 👁️ Occhio: nasconde completamente tutta la UI lasciando solo il buco nero a schermo intero
+    const toggleBhCinema = () => {
+      BH_STATE.cinemaMode = !BH_STATE.cinemaMode;
+      const hideAll = BH_STATE.cinemaMode;
+      topBar.style.display = hideAll ? 'none' : 'flex';
+      hud.style.display = hideAll ? 'none' : 'flex';
+      bhToast.style.opacity = '0';
+      restoreEyeBtn.style.display = hideAll ? 'flex' : 'none';
+    };
+    topRight.querySelector('#bhEyeBtn').onclick = toggleBhCinema;
+    restoreEyeBtn.onclick = toggleBhCinema;
+
+    const closeModalBtnEl = topRight.querySelector('#bhCloseModalBtn');
+    if (closeModalBtnEl) closeModalBtnEl.onclick = () => window.closeBlackHole3D();
+
+    hud.querySelectorAll('#bhSpdBtns button').forEach(b => {
+      b.onclick = () => {
+        const v = parseFloat(b.getAttribute('data-spd'));
+        speedMult = Number.isFinite(v) ? v : 1.0;
+        hud.querySelectorAll('#bhSpdBtns button').forEach(x => {
+          const act = x === b;
+          x.style.background = act ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.85)';
+          x.style.borderColor = act ? '#38bdf8' : 'rgba(148,163,184,0.35)';
+        });
+      };
+    });
     let lastX = 0, lastY = 0, dragging = false, pinchStart = 0;
     can.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
     window.addEventListener('pointermove', e => {
