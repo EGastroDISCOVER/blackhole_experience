@@ -151,13 +151,14 @@ precision highp float;
         float rInner = rs * 2.38;
         float rOuter = rs * 10.6 * max(0.65, uDiskScale);
 
-        // Orbita geodetica relativistica di Kerr sul piano equatoriale mareale (Bardeen-Press-Teukolsky)
-        float millerOrbitR = rs * 7.85;
+        // Orbita relativistica di Kerr con inclinazione orbitale (visibile sopra il disco davanti e lenticolato dietro)
+        float millerOrbitR = rs * 6.8;
         float rg = 0.5 * rs;
         float rOverRg = millerOrbitR / max(0.05, rg);
         float omegaKerr = 1.65 / (pow(rOverRg, 1.5) + max(0.0, uSpin));
         float millerAng = 1.35 + uTime * omegaKerr;
-        vec3 millerPos = vec3(cos(millerAng) * millerOrbitR, 0.0, sin(millerAng) * millerOrbitR);
+        float millerY = rs * (0.42 + 0.35 * sin(millerAng));
+        vec3 millerPos = vec3(cos(millerAng) * millerOrbitR, millerY, sin(millerAng) * millerOrbitR);
         float millerRad = rs * 0.115;
         bool hitMiller = false;
         float millerDistFromCam = 1e9;
@@ -183,7 +184,6 @@ precision highp float;
           if (r < rOuter * 1.08) {
             dLam = min(dLam, max(0.011 * rs, (abs(pos.y) + 0.025 * rs) / max(0.18, abs(vel.y)) * 0.50));
           }
-          // Raffinamento continuo del passo geodetico intorno a Miller (garantisce lensing esatto senza sfarfallamento)
           if (uShowMiller > 0.5) {
             float dMiller = length(pos - millerPos);
             if (dMiller < millerRad * 6.5) {
@@ -551,14 +551,16 @@ precision highp float;
         float impactB = length(L), bCrit = 2.5980762 * rs;
         float frontDiskOcclude = smoothstep(0.05, 0.65, clamp(frontTransmittance, 0.0, 1.0));
 
-        // Anello fotonico sottile e naturale (coperto dal disco e dai getti davanti)
-        float dB = impactB - bCrit;
-        float softWhiteCore = exp(-pow(dB / max(0.022, 0.044 * uMass), 2.0));
-        float softWhiteFeather = exp(-pow(dB / max(0.048, 0.095 * uMass), 2.0));
-        accCol += whiteCoreTint * (softWhiteCore * 1.65 + softWhiteFeather * 0.55) * frontDiskOcclude;
+        // Anello fotonico sottile e naturale (resta dietro a Miller quando Miller passa davanti!)
+        if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
+          float dB = impactB - bCrit;
+          float softWhiteCore = exp(-pow(dB / max(0.022, 0.044 * uMass), 2.0));
+          float softWhiteFeather = exp(-pow(dB / max(0.048, 0.095 * uMass), 2.0));
+          accCol += whiteCoreTint * (softWhiteCore * 1.65 + softWhiteFeather * 0.55) * frontDiskOcclude;
+        }
 
         // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco
-        if (!captured) {
+        if (!captured && !hitMiller) {
           float bExcess = impactB - bCrit;
           if (bExcess > 0.01 * rs && bExcess < 0.78 * rs) {
             float sAng = atan(rotUv.y, rotUv.x) * viewSide;
@@ -577,10 +579,12 @@ precision highp float;
           accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette) * (1.0 - closeSkyDim * 0.90);
         }
 
-        float outsideShadow = smoothstep(-0.02 * rs, 0.06 * rs, impactB - bCrit);
-        float ambientSpaceGlow = exp(-screenR * 1.45) * outsideShadow;
-        vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
-        accCol += radiantMistCol * ambientSpaceGlow * 0.28 * frontDiskOcclude;
+        if (!hitMiller) {
+          float outsideShadow = smoothstep(-0.02 * rs, 0.06 * rs, impactB - bCrit);
+          float ambientSpaceGlow = exp(-screenR * 1.45) * outsideShadow;
+          vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
+          accCol += radiantMistCol * ambientSpaceGlow * 0.28 * frontDiskOcclude;
+        }
 
 // ==================== [BLOCCO BH-02B — PARTE 5B-2 DI 5: CHIUSURA SHADER] ====================
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
