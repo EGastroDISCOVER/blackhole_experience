@@ -151,86 +151,11 @@ precision highp float;
         float rInner = rs * 2.38;
         float rOuter = rs * 10.6 * max(0.65, uDiskScale);
 
-        // Posizione orbitale originale ben centrata nel campo visivo della camera
-        float millerOrbitR = rs * 5.85;
-        float millerAng = 2.68 + uTime * 0.14;
-        vec3 millerPos = vec3(cos(millerAng) * millerOrbitR, rs * 1.25, sin(millerAng) * millerOrbitR);
-        float millerRad = rs * 0.095;
-        bool hitMiller = false;
-        float millerDistFromCam = 1e9;
-
-        vec3 pos = ro, vel = rd, accCol = vec3(0.0);
-        float transmittance = 1.0, frontTransmittance = 1.0, minR = 100.0;
-        bool captured = false;
-
-        vec3 L = cross(pos, vel);
-        float h2 = dot(L, L);
-        float viewSide = sign(uTilt + 0.0001), zoomDarkness = smoothstep(0.90, 1.65, uZoom);
-        float nearScale = clamp((uZoom * max(0.35, uMass)) / mix(0.72, 1.0, fovAspect), 0.35, 1.65);
-        float farBoost = 1.0 - smoothstep(0.35, 0.95, nearScale);
-        float closeUpMask = smoothstep(0.68, 1.38, nearScale);
-
-        for (int i = 0; i < 110; i++) {
-          float r = length(pos);
-          if (r <= rs * 1.01) { captured = true; break; }
-          if (r > 24.0 && dot(pos, vel) > 0.0) break;
-
-          float rScaled = r / max(0.25, rs);
-          float dLam = clamp(0.024 * rScaled * rScaled * rs, 0.012 * rs, 0.55);
-          if (r < rOuter * 1.08) {
-            dLam = min(dLam, max(0.011 * rs, (abs(pos.y) + 0.025 * rs) / max(0.18, abs(vel.y)) * 0.50));
-          }
-          if (uShowMiller > 0.5) {
-            float dMiller = length(pos - millerPos);
-            if (dMiller < millerRad * 6.0) {
-              dLam = min(dLam, max(0.025 * millerRad, dMiller * 0.25));
-            }
-          }
-
-          float r2 = r * r, r5 = r2 * r2 * r;
-          vec3 acc = (-1.5 * rs * h2 / max(0.0001, r5)) * pos;
-          vec3 nextPos = pos + vel * dLam + 0.5 * acc * dLam * dLam;
-          float nr = length(nextPos);
-          if (nr <= rs * 1.01) { captured = true; break; }
-
-          float nr2 = nr * nr, nr5 = nr2 * nr2 * nr;
-          vec3 nextVel = vel + 0.5 * (acc + (-1.5 * rs * h2 / max(0.0001, nr5)) * nextPos) * dLam;
-
-          vec3 seg = nextPos - pos;
-          float tClosest = clamp(-dot(pos, seg) / max(1e-8, dot(seg, seg)), 0.0, 1.0);
-          float rSeg = length(pos + seg * tClosest);
-          minR = min(minR, rSeg);
-          if (rSeg <= rs * 1.01) { captured = true; break; }
-
-          bool crossedPlane = (pos.y > 0.0 && nextPos.y <= 0.0) || (pos.y < 0.0 && nextPos.y >= 0.0);
-          vec3 hit = mix(pos, nextPos, crossedPlane ? clamp(-pos.y / (nextPos.y - pos.y), 0.0, 1.0) : 0.5);
-          float rXZ = length(hit.xz);
-          float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
-          float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
-
-// ==================== [BLOCCO BH-02B — PARTE 1 DI 5: CAMERA, GEODETICHE & INIZIO CICLO] ====================
-      uniform float uDiskScale, uShowMiller, uHasMillerTex, uShowJet;
-      uniform sampler2D uMillerTex;
-
-      void main() {
-        float cr = cos(uRoll), sr = sin(uRoll);
-        vec2 rotUv = vec2(vUv.x * uAspect * cr - vUv.y * sr, vUv.x * uAspect * sr + vUv.y * cr);
-        float fovAspect = mix(0.68, 1.0, smoothstep(0.45, 1.15, uAspect));
-        float camDist = 12.2 / max(0.2, uZoom);
-        vec3 ro = vec3(0.0, sin(uTilt) * camDist, cos(uTilt) * camDist);
-        vec3 fwd = normalize(-ro);
-        vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
-        vec3 up = cross(right, fwd);
-        vec3 rd = normalize(fwd * (1.55 * fovAspect) + rotUv.x * right + rotUv.y * up);
-
-        float rs = 0.94 * max(0.2, uMass);
-        float rInner = rs * 2.38;
-        float rOuter = rs * 10.6 * max(0.65, uDiskScale);
-
+        // Orbita di Miller sopra il piano equatoriale del disco (visibile davanti/sopra, coperto dal disco se visto da sotto)
         float millerOrbitR = rs * 5.85;
         float millerAng = 2.68 + uTime * 0.08;
         vec3 millerPos = vec3(cos(millerAng) * millerOrbitR, rs * 1.25, sin(millerAng) * millerOrbitR);
-        float millerRad = rs * 0.072;
+        float millerRad = rs * 0.082;
         bool hitMiller = false;
         float millerDistFromCam = 1e9;
 
@@ -255,10 +180,11 @@ precision highp float;
           if (r < rOuter * 1.08) {
             dLam = min(dLam, max(0.011 * rs, (abs(pos.y) + 0.025 * rs) / max(0.18, abs(vel.y)) * 0.50));
           }
+          // Passo adattivo ravvicinato attorno a Miller per zero sfarfallamento
           if (uShowMiller > 0.5) {
             float dMiller = length(pos - millerPos);
-            if (dMiller < millerRad * 5.5) {
-              dLam = min(dLam, max(0.003 * rs, dMiller * 0.22));
+            if (dMiller < millerRad * 6.0) {
+              dLam = min(dLam, max(0.02 * millerRad, dMiller * 0.20));
             }
           }
 
@@ -282,7 +208,6 @@ precision highp float;
           float rXZ = length(hit.xz);
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
-
 
 // ==================== [BLOCCO BH-02B — PARTE 2 DI 5: PIANETA DI MILLER IN PRIMO PIANO] ====================
           if (uShowMiller > 0.5 && !hitMiller) {
@@ -290,7 +215,7 @@ precision highp float;
             float segLen = length(seg);
             vec3 segDir = seg / max(1e-6, segLen);
             float bM = dot(mRel, segDir);
-            float atmoRadM = millerRad * 1.32;
+            float atmoRadM = millerRad * 1.18;
             float discM = bM * bM - (dot(mRel, mRel) - atmoRadM * atmoRadM);
             if (discM > 0.0) {
               float tCloseM = clamp(-bM, 0.0, segLen);
@@ -301,46 +226,99 @@ precision highp float;
                 millerDistFromCam = length(closestPtM - ro);
                 float rhoM = distFromCenterM / max(1e-5, millerRad);
 
+                // Normale sferica 3D analitica N e vettore vista V (come in FS_SPHERE del Planetario)
                 vec3 radialOff = closestPtM - millerPos;
                 vec3 perpDir = (distFromCenterM > 1e-6) ? (radialOff / distFromCenterM) : vec3(0.0, 1.0, 0.0);
-                float zSphere = sqrt(max(0.0, 1.0 - min(1.0, rhoM * rhoM)));
-                vec3 nM = normalize(perpDir * min(1.0, rhoM) - segDir * zSphere);
+                float rhoSurf = min(1.0, rhoM);
+                float zSphere = sqrt(max(0.0, 1.0 - rhoSurf * rhoSurf));
+                vec3 N_m = normalize(perpDir * rhoSurf - segDir * zSphere);
+                vec3 V_m = normalize(-segDir);
+                float ndotvSurf = max(dot(N_m, V_m), 0.0);
 
-                float lonM = fract((atan(nM.z, nM.x) + uTime * 0.15) / 6.2831853 + 0.5);
-                float latM = acos(clamp(nM.y, -1.0, 1.0)) / 3.14159265;
+                // Rotazione sincrona + coordinate sferiche
+                vec3 L_m = normalize(-millerPos);
+                float rotLock = -millerAng + uTime * 0.05;
+                float csm = cos(rotLock), snm = sin(rotLock);
+                vec3 nBody = vec3(N_m.x * csm - N_m.z * snm, N_m.y, N_m.x * snm + N_m.z * csm);
+
+                float lonM = fract(atan(nBody.z, nBody.x) / 6.2831853 + 0.5);
+                float latM = acos(clamp(nBody.y, -1.0, 1.0)) / 3.14159265;
                 vec3 texM = (uHasMillerTex > 0.5)
                   ? texture2D(uMillerTex, vec2(lonM, latM)).rgb
-                  : vec3(0.55);
+                  : vec3(0.52);
 
-                // Dettaglio oceanico continuo sulla sfera
-                float waveTex = fastNoise3(nM * 7.5 + vec3(uTime * 0.08, 0.0, -uTime * 0.06));
-                float seaLum = clamp(dot(texM, vec3(0.333)) * 0.65 + waveTex * 0.35, 0.0, 1.0);
-                vec3 darkOcean = mix(vec3(0.012, 0.065, 0.11), vec3(0.08, 0.32, 0.44), seaLum);
+                // Superficie oceanica + onde mareali + rilievo normale surfN
+                vec3 waveP = nBody * 8.0 + vec3(uTime * 0.06, 0.0, -uTime * 0.05);
+                float w1 = fastNoise3(waveP);
+                float w2 = fastNoise3(waveP * 2.5 - uTime * 0.10);
+                float oceanRelief = w1 * 0.62 + w2 * 0.38;
+                float tidalWave = pow(abs(dot(N_m, L_m)), 3.0) * smoothstep(0.42, 0.84, w2);
 
-                // Il buco nero è il punto luce: lato verso il buco nero illuminato, lato opposto in ombra
-                vec3 toCenter = normalize(-millerPos);
-                float ndotlM = dot(nM, toCenter);
-                float crescent = smoothstep(-0.06, 0.48, ndotlM);
-                float litPeak = pow(max(ndotlM, 0.0001), 1.45);
-                float ndotvM = zSphere;
+                vec3 surfN_m = normalize(N_m + (vec3(w2, oceanRelief, w1) - 0.5) * 0.12);
+                float seaLum = clamp(dot(texM, vec3(0.333)) * 0.45 + oceanRelief * 0.55, 0.0, 1.0);
+                vec3 texColM = mix(vec3(0.010, 0.052, 0.110), vec3(0.07, 0.32, 0.48), seaLum);
+                texColM = mix(texColM, vec3(0.28, 0.58, 0.70), tidalWave * 0.42);
 
-                // Bordo sferico sfumato anti-pixel
-                float coreMaskM = smoothstep(1.03, 0.86, rhoM);
-                coreMaskM = coreMaskM * coreMaskM * (3.0 - 2.0 * coreMaskM);
+                // Nuvole atmosferiche dinamiche (come uHasClouds in FS_SPHERE)
+                float cloudBase = fastNoise3(nBody * 4.4 + vec3(-uTime * 0.11, uTime * 0.02, uTime * 0.08));
+                float cloudFine = fastNoise3(nBody * 11.0 + vec3(cloudBase * 1.4));
+                float cloudAlphaM = smoothstep(0.50, 0.82, cloudBase * 0.64 + cloudFine * 0.36) * 0.82;
+                texColM = mix(texColM, vec3(0.96, 0.98, 1.0), cloudAlphaM);
 
-                // Scattering atmosferico morbido sul bordo (si illumina in controluce quando passa davanti al buco nero)
-                float forwardLight = smoothstep(-0.15, 0.90, dot(-segDir, toCenter));
-                float invV = max(0.0001, 1.0 - ndotvM);
-                float rimAtmo = pow(invV, 2.2) * smoothstep(1.32, 0.84, rhoM);
-                vec3 atmoCol = mix(vec3(0.26, 0.72, 1.0), vec3(1.0, 0.93, 0.78), 0.48 + 0.35 * forwardLight);
+                // Terminatore fisico, luce/ombra e controllo transito davanti al buco nero (FS_SPHERE Parte 9C)
+                float geomNdotl = dot(N_m, L_m);
+                float dayFactor = smoothstep(-0.11, 0.22, geomNdotl);
+                float diff = max(dot(surfN_m, L_m), 0.0);
+                float softDiff = diff / (0.82 + 0.22 * diff);
 
-                vec3 planetCol = darkOcean * (0.015 + 1.18 * crescent)
-                               + vec3(0.85, 0.94, 1.0) * litPeak * 0.48
-                               + atmoCol * rimAtmo * (0.18 + 1.25 * max(crescent, forwardLight * 0.85));
+                // Oscuramento naturale quando transita davanti al buco nero/disco luminoso
+                float cosBacklit = clamp(dot(V_m, L_m), 0.0, 1.0);
+                float backlitEclipse = smoothstep(0.35, 0.96, cosBacklit);
+                float transitDimFactor = mix(1.0, 0.28, backlitEclipse);
+                float effNightAmbient = 0.042 * transitDimFactor;
 
-                float totalAlphaM = clamp(max(coreMaskM, rimAtmo * 0.72), 0.0, 1.0);
-                accCol += transmittance * planetCol * totalAlphaM;
-                transmittance *= (1.0 - coreMaskM);
+                // Riflesso speculare oceanico (specOcean di FS_SPHERE)
+                vec3 specOceanM = (geomNdotl > 0.0)
+                  ? vec3(1.0, 0.95, 0.84) * (pow(max(dot(N_m, normalize(L_m + V_m)), 0.0), 68.0) * 0.42 + pow(max(dot(N_m, normalize(L_m + V_m)), 0.0), 18.0) * 0.08) * (1.0 - cloudAlphaM * 0.92) * dayFactor
+                  : vec3(0.0);
+
+                vec3 dayColM = (texColM * (effNightAmbient + softDiff * 1.05) + specOceanM) * transitDimFactor;
+                vec3 nightColM = texColM * effNightAmbient;
+
+                // Bagliore crepuscolare al terminatore (sunsetGlow di FS_SPHERE)
+                vec3 sunsetGlowM = vec3(0.95, 0.56, 0.24) * exp(-pow((geomNdotl - 0.01) * 12.0, 2.0)) * 0.14;
+
+                // Sfumatura morbida del lembo superficiale (limbFeather + limbSoftAlpha anti-pixel)
+                float limbFeather = smoothstep(0.0, 0.16, ndotvSurf);
+                float rawLimbCov = smoothstep(1.02, 0.88, rhoM);
+                float surfAlphaM = rawLimbCov * rawLimbCov * (3.0 - 2.0 * rawLimbCov);
+
+                // Atmosfera Rayleigh + Henyey-Greenstein e controluce davanti al buco nero (FS_SPHERE Parte 9A & 9D)
+                float cosThetaScat = dot(L_m, -V_m);
+                float rayleighPhase = 0.75 * (1.0 + cosThetaScat * cosThetaScat);
+                float gHG = 0.62;
+                float hgDenom = max(0.08, pow(1.0 + gHG * gHG - 2.0 * gHG * cosThetaScat, 1.5));
+                float hgPhase = ((1.0 - gHG * gHG) / (4.0 * 3.14159265 * hgDenom)) * 1.65;
+                float phaseGain = clamp(0.55 * rayleighPhase + 0.45 * hgPhase, 0.45, 2.35);
+
+                float rimFresnel = pow(1.0 - ndotvSurf, 3.0) * smoothstep(0.0, 0.09, ndotvSurf);
+                float rimLitMult = 0.05 + 1.22 * smoothstep(-0.14, 0.32, geomNdotl);
+                vec3 atmoRimCol = vec3(0.22, 0.72, 1.0);
+                vec3 transitRimTint = mix(vec3(0.45, 0.82, 1.0), vec3(1.0, 0.94, 0.80), 0.52 * backlitEclipse);
+
+                // Guscio atmosferico esterno sfumato senza tagli netti
+                float outerShellEnv = exp(-pow(max(0.0, rhoM - 0.90) / 0.11, 2.0)) * smoothstep(1.18, 0.88, rhoM);
+                float atmoShellAlpha = clamp(outerShellEnv * phaseGain * (0.12 + 0.88 * max(smoothstep(-0.18, 0.36, geomNdotl), backlitEclipse * 0.95)), 0.0, 0.90);
+
+                vec3 surfRGB = (mix(nightColM, dayColM, dayFactor) + sunsetGlowM) * limbFeather
+                             + atmoRimCol * rimFresnel * rimLitMult
+                             + transitRimTint * pow(1.0 - ndotvSurf, 3.4) * (1.15 * backlitEclipse);
+
+                vec3 finalPlanetRGB = mix(transitRimTint * 1.25, surfRGB, surfAlphaM);
+                float finalPlanetAlpha = clamp(max(surfAlphaM, atmoShellAlpha), 0.0, 1.0);
+
+                accCol += transmittance * finalPlanetRGB * finalPlanetAlpha;
+                transmittance *= (1.0 - surfAlphaM);
                 if (transmittance < 0.01) break;
               }
             }
