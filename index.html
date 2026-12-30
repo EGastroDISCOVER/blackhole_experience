@@ -93,25 +93,29 @@ precision highp float;
 // ==================== [BLOCCO BH-02A] PALETTE ASTROFISICHE REALI (GARGANTUA BRONZO-PLATINO) ====================
       vec3 blackbody(float t, float pal) {
         t = clamp(t, 0.0, 1.0);
-        vec3 c0 = vec3(0.06, 0.025, 0.008), c1 = vec3(0.36, 0.17, 0.055), c2 = vec3(0.74, 0.44, 0.18);
-        vec3 c3 = vec3(0.96, 0.76, 0.48),  c4 = vec3(1.00, 0.94, 0.82),  c5 = vec3(1.00, 0.99, 0.98);
+        // Gargantua: bordo freddo grigio-azzurro/marroncino -> rosso-arancio -> giallo dorato -> nucleo bianco
+        vec3 c0 = vec3(0.08, 0.11, 0.16), c1 = vec3(0.30, 0.20, 0.14), c2 = vec3(0.72, 0.34, 0.11);
+        vec3 c3 = vec3(0.96, 0.68, 0.24), c4 = vec3(1.00, 0.92, 0.68), c5 = vec3(1.00, 0.99, 0.97);
 
         if (pal > 0.5 && pal < 1.5) {
-          c0 = vec3(0.12, 0.008, 0.001); c1 = vec3(0.68, 0.07, 0.005); c2 = vec3(0.98, 0.26, 0.015);
-          c3 = vec3(1.00, 0.56, 0.06); c4 = vec3(1.00, 0.84, 0.36); c5 = vec3(1.00, 0.96, 0.82);
+          // NASA: bordo grigio-ardesia/bruno -> rosso-ruggine -> arancio-oro -> nucleo bianco caldo
+          c0 = vec3(0.07, 0.10, 0.15); c1 = vec3(0.34, 0.16, 0.10); c2 = vec3(0.86, 0.26, 0.05);
+          c3 = vec3(0.99, 0.58, 0.14); c4 = vec3(1.00, 0.88, 0.56); c5 = vec3(1.00, 0.98, 0.94);
         } else if (pal > 1.5 && pal < 2.5) {
-          c0 = vec3(0.01, 0.04, 0.14); c1 = vec3(0.05, 0.26, 0.68); c2 = vec3(0.16, 0.58, 0.96);
-          c3 = vec3(0.48, 0.84, 1.00); c4 = vec3(0.84, 0.96, 1.00); c5 = vec3(0.98, 0.99, 1.00);
+          // Quasar: bordo grigio-indaco/ambra -> ciano-azzurro -> blu elettrico -> nucleo bianco-azzurro
+          c0 = vec3(0.09, 0.11, 0.17); c1 = vec3(0.24, 0.28, 0.42); c2 = vec3(0.18, 0.54, 0.88);
+          c3 = vec3(0.45, 0.82, 1.00); c4 = vec3(0.82, 0.95, 1.00); c5 = vec3(0.98, 0.99, 1.00);
         } else if (pal > 2.5) {
-          c0 = vec3(0.10, 0.01, 0.05); c1 = vec3(0.52, 0.08, 0.22); c2 = vec3(0.92, 0.32, 0.18);
-          c3 = vec3(1.00, 0.72, 0.34); c4 = vec3(0.92, 0.96, 1.00); c5 = vec3(1.00, 1.00, 1.00);
+          // IR: bordo bruno-viola -> cremisi-ruggine -> oro-pesca -> nucleo bianco-crema
+          c0 = vec3(0.09, 0.08, 0.13); c1 = vec3(0.36, 0.14, 0.18); c2 = vec3(0.82, 0.28, 0.22);
+          c3 = vec3(0.98, 0.64, 0.34); c4 = vec3(1.00, 0.90, 0.74); c5 = vec3(1.00, 0.99, 0.98);
         }
 
-        vec3 c = mix(c0, c1, smoothstep(0.00, 0.24, t));
-        c = mix(c, c2, smoothstep(0.20, 0.48, t));
-        c = mix(c, c3, smoothstep(0.44, 0.70, t));
-        c = mix(c, c4, smoothstep(0.66, 0.88, t));
-        return mix(c, c5, smoothstep(0.84, 1.00, t));
+        vec3 c = mix(c0, c1, smoothstep(0.00, 0.22, t));
+        c = mix(c, c2, smoothstep(0.18, 0.46, t));
+        c = mix(c, c3, smoothstep(0.42, 0.68, t));
+        c = mix(c, c4, smoothstep(0.64, 0.86, t));
+        return mix(c, c5, smoothstep(0.82, 1.00, t));
       }
 
       vec3 bgSky(vec3 dir, float centerGlow, float pal) {
@@ -125,6 +129,7 @@ precision highp float;
         }
         return sky;
       }
+
 
 
 // ==================== [BLOCCO BH-02B — PARTE 1 DI 5: CAMERA, GEODETICHE & INIZIO CICLO] ====================
@@ -279,7 +284,7 @@ precision highp float;
             vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
             vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
 
-            // Domain Warping frattale multi-scala lungo i bracci della spirale galattica
+            // Dinamica del moto e spirali originali intatte al 100%
             float turbMacro = fastNoise3(vec3(orb * 1.55, tightRings * 0.16 + hit.y * 2.1));
             vec2 warpedOrb = orb + vec2(turbMacro - 0.5, fastNoise3(vec3(orb.yx * 2.1, logR * 2.4)) - 0.5) * 0.48;
 
@@ -287,14 +292,14 @@ precision highp float;
             float dustFine = fastNoise3(vec3(orb2 * 6.4, tightRings * 0.68 - hit.y * 7.8));
             float dustClump = fastNoise3(vec3(warpedOrb * 8.2, tightRings * 0.88 + hit.y * 10.2));
 
-            // Micro-polveri granulari ad alta frequenza ammassate a zone + grumi sottili sul bordo
-            float microGranule1 = fastNoise3(vec3(warpedOrb * 17.5, tightRings * 1.65 + hit.y * 20.0));
-            float microGranule2 = fastNoise3(vec3(orb2 * 29.0, tightRings * 2.55 - hit.y * 32.0));
-            float nebulaCluster = smoothstep(0.30, 0.74, (1.0 - dustGrain) * 0.52 + (1.0 - dustClump) * 0.48);
+            // Micro-polveri granulari piccole e sparse (eliminazione macchie grandi scure)
+            float microGranule1 = fastNoise3(vec3(warpedOrb * 22.0, tightRings * 1.95 + hit.y * 22.0));
+            float microGranule2 = fastNoise3(vec3(orb2 * 36.0, tightRings * 2.95 - hit.y * 34.0));
+            float nebulaCluster = smoothstep(0.56, 0.86, (1.0 - dustGrain) * 0.42 + (1.0 - dustClump) * 0.58);
             float microDustTex = (1.0 - microGranule1) * 0.56 + (1.0 - microGranule2) * 0.44;
-            float granularNebula = smoothstep(0.20, 0.78, microDustTex) * nebulaCluster;
+            float granularNebula = smoothstep(0.45, 0.86, microDustTex) * nebulaCluster;
 
-            // Bracci a spirale galattica avvolgenti (eliminazione effetto ventaglio)
+            // Bracci a spirale galattica avvolgenti originali
             float azOrb = atan(warpedOrb.y, warpedOrb.x);
             float warp = (dustGrain - 0.5) * 2.85 + (turbMacro - 0.5) * 1.45;
             float spiralLvl1 = 0.5 + 0.5 * sin(azOrb * 2.0 + logR * 3.2 + warp);
@@ -312,17 +317,19 @@ precision highp float;
             float edgeDustMask = smoothstep(0.24, 0.88, radialU);
             float innerCoreMask = 1.0 - smoothstep(0.015, 0.13, radialU);
             float midGoldZone = smoothstep(0.02, 0.11, radialU) * (1.0 - smoothstep(0.18, 0.48, radialU));
+
 // ==================== [BLOCCO BH-02B — PARTE 4 DI 5: DISCO — TEMPERATURA, COLORI & DOPPLER] ====================
             float yJagged = hit.y + (dustGrain - 0.5) * 0.160 * uMass + (dustFine - 0.5) * 0.100 * uMass + (microGranule1 - 0.5) * 0.058 * uMass;
             float vertNorm = abs(yJagged) / max(0.01, halfH * (0.76 + 0.64 * grainMix + 0.32 * granularNebula));
             float vertProf = exp(-vertNorm * vertNorm * mix(1.36, 2.05, 1.0 - farBoost));
 
-            float irregularBand = yJagged + (dustGrain - 0.5) * halfH * (0.52 + 0.38 * closeUpMask);
-            float dustBelt = smoothstep(0.04, 0.84, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.42 + 0.30 * dustFine)), 2.0));
-            float filamentDust = smoothstep(0.30, 0.82, microDustTex * 0.58 + (1.0 - dustFine) * 0.42);
-            float darkDustRaw = dustBelt * mix(filamentDust * 0.92, granularNebula, 0.55) * (0.76 + 0.54 * exp(-pow(uTilt * 2.5, 2.0)));
-            float edgeGranularBoost = granularNebula * (0.54 + 0.70 * edgeDustMask);
-            float darkDust = clamp((darkDustRaw * (0.66 + 0.34 * closeUpMask) + edgeGranularBoost) * (1.0 - innerCoreMask * 0.92), 0.0, 0.95);
+            // Addensamenti polverosi piccoli e concentrati verso il bordo esterno (zero chiazze grandi nel disco interno)
+            float irregularBand = yJagged + (dustFine - 0.5) * halfH * (0.46 + 0.34 * closeUpMask);
+            float dustBelt = smoothstep(0.26, 0.90, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.40 + 0.28 * dustFine)), 2.0));
+            float filamentDust = smoothstep(0.46, 0.86, microDustTex * 0.60 + (1.0 - dustClump) * 0.40);
+            float darkDustRaw = dustBelt * mix(filamentDust * 0.82, granularNebula, 0.62) * (0.70 + 0.48 * exp(-pow(uTilt * 2.5, 2.0)));
+            float edgeGranularBoost = granularNebula * (0.45 + 0.78 * edgeDustMask);
+            float darkDust = clamp((darkDustRaw * (0.62 + 0.34 * closeUpMask) + edgeGranularBoost) * (1.0 - innerCoreMask * 0.96) * (1.0 - (1.0 - radialU) * 0.65), 0.0, 0.82);
 
             float beta = clamp(sqrt(0.5 * rs / max(rXZ, rs * 1.02)) * (0.85 + 0.28 * uSpin), 0.08, 0.78);
             float cosTheta = dot(normalize(vec3(hit.z, 0.0, -hit.x) + vec3(1e-5, 0.0, 0.0)), -rd);
@@ -336,59 +343,62 @@ precision highp float;
             float equatorFill = exp(-pow(yJagged / max(0.012, halfH * 0.50), 2.0)) * (0.35 + 0.45 * farBoost) * (1.0 - edgeDustMask * 0.72);
 
             float radialCooling = pow(max(0.001, 1.0 - radialU), 1.32);
-            float clumpLuminance = 0.30 + 1.04 * clumps;
-            float baseTemp = radialCooling * (0.72 + 0.24 * sameSideBoost) * mix(clumpLuminance, 1.0, 0.36)
+            float clumpLuminance = 0.38 + 0.94 * clumps;
+            float baseTemp = radialCooling * (0.72 + 0.24 * sameSideBoost) * mix(clumpLuminance, 1.0, 0.40)
                            + wisps * 0.20 * (1.0 - radialU * 0.52) + innerWhiteCore
                            + equatorFill * 0.18 * clumpLuminance * innerCoreMask + farBoost * 0.14 * clumpLuminance * (1.0 - radialU * 0.65)
-                           - darkDust * 0.72 - oppositeSideTint * 0.20 * (1.0 - farBoost);
+                           - darkDust * 0.52 - oppositeSideTint * 0.20 * (1.0 - farBoost);
             float temp = clamp(baseTemp * mix(0.88, 1.12, (dopplerGentle - 0.82) / 0.50) * gravRedshift, 0.0, 1.0);
             float stepNorm = length(seg) / max(0.22, rs);
             float layerWeight = clamp(stepNorm * 4.35 + farBoost * 0.42 + innerCoreMask * 0.35, 0.28, 0.98);
-            float alpha = clamp(radialFade * vertProf * (0.84 + 0.16 * wisps + 0.34 * granularNebula + 0.28 * innerCoreMask) * layerWeight * (1.58 + farBoost * 0.60), 0.0, 0.995);
+            float alpha = clamp(radialFade * vertProf * (0.84 + 0.16 * wisps + 0.32 * granularNebula + 0.28 * innerCoreMask) * layerWeight * (1.58 + farBoost * 0.60), 0.0, 0.995);
 
-            vec3 plasmaCol = blackbody(temp, uPalette) * (0.64 + 1.02 * wisps) * (1.0 - darkDust * 0.88) * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
-// ==================== [BLOCCO BH-02B — PARTE 5A DI 5: GARGANTUA & ELIMINAZIONE ANELLINO SECONDARIO] ====================
+            vec3 plasmaCol = blackbody(temp, uPalette) * (0.66 + 0.98 * wisps) * (1.0 - darkDust * 0.68) * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
+
+// ==================== [BLOCCO BH-02B — PARTE 5A DI 5: SPETTRO TERMICO E POLVERI ESTERNE] ====================
             float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
             float backSideMask = smoothstep(0.35 * rs, -0.45 * rs, dot(hit, normalize(ro)));
             float nearHorizonWrap = smoothstep(rInner * 1.55, rInner * 0.98, rXZ) * backSideMask;
             float smoothWisps = mix(wisps, 0.56, nearHorizonWrap * 0.92);
             float smoothDust = darkDust * (1.0 - nearHorizonWrap * 0.96);
 
-            // Transizione cromatica nella fascia intermedia: giallo dorato -> arancio -> marroncino
-            float thermalBand = clamp(smoothWisps * (1.0 - radialU * 0.42) + (dustGrain - 0.5) * 0.28 * (1.0 - nearHorizonWrap), 0.0, 1.0);
-            vec3 gargantuaGrad = mix(vec3(0.14, 0.038, 0.010), vec3(0.46, 0.19, 0.052), smoothstep(0.06, 0.32, thermalBand));
-            gargantuaGrad = mix(gargantuaGrad, vec3(0.86, 0.42, 0.095), smoothstep(0.28, 0.56, thermalBand));
-            gargantuaGrad = mix(gargantuaGrad, vec3(0.98, 0.78, 0.26), smoothstep(0.50, 0.84, thermalBand * (1.0 - radialU * 0.28)));
-            plasmaCol = mix(plasmaCol, gargantuaGrad * (0.64 + 0.78 * smoothWisps) * dopplerGentle, outerMask * 0.90 * isGargantua);
+            // Transizione cromatica di Gargantua: marroncino/ambra esterno -> rosso-arancio -> giallo dorato -> nucleo bianco
+            float thermalBand = clamp(temp * 0.68 + smoothWisps * 0.32 * (1.0 - radialU * 0.38), 0.0, 1.0);
+            vec3 gargantuaGrad = mix(vec3(0.22, 0.13, 0.08), vec3(0.58, 0.22, 0.055), smoothstep(0.08, 0.32, thermalBand));
+            gargantuaGrad = mix(gargantuaGrad, vec3(0.92, 0.40, 0.075), smoothstep(0.28, 0.56, thermalBand));
+            gargantuaGrad = mix(gargantuaGrad, vec3(1.00, 0.82, 0.28), smoothstep(0.52, 0.82, thermalBand));
+            plasmaCol = mix(plasmaCol, gargantuaGrad * (0.70 + 0.82 * smoothWisps) * dopplerGentle, outerMask * 0.72 * isGargantua);
 
-            float microGranule3 = fastNoise3(vec3(warpedOrb * 34.0, logR * 11.5 + hit.y * 36.0));
-            float outerGranuleZone = smoothstep(0.18, 0.86, radialU) * (1.0 - innerCoreMask * 0.90) * (1.0 - nearHorizonWrap);
-            float fineGreyBlueMask = smoothstep(0.56, 0.86, microGranule1 * 0.55 + (1.0 - microGranule3) * 0.45) * outerGranuleZone;
-            float fineDarkBrownMask = smoothstep(0.54, 0.85, (1.0 - microGranule2) * 0.58 + microGranule3 * 0.42) * outerGranuleZone;
-            float fineLightBrownMask = smoothstep(0.55, 0.86, (1.0 - microGranule1) * 0.52 + microGranule2 * 0.48) * outerGranuleZone;
+            // Micro-granuli di polvere sparsi e piccoli sul bordo esterno (azzurro-grigio, marroncino, ambra)
+            float microGranule3 = fastNoise3(vec3(warpedOrb * 38.0, logR * 12.5 + hit.y * 38.0));
+            float outerGranuleZone = smoothstep(0.30, 0.92, radialU) * (1.0 - innerCoreMask * 0.95) * (1.0 - nearHorizonWrap);
+            float fineGreyBlueMask = smoothstep(0.52, 0.84, microGranule1 * 0.52 + (1.0 - microGranule3) * 0.48) * outerGranuleZone;
+            float fineDarkBrownMask = smoothstep(0.56, 0.86, (1.0 - microGranule2) * 0.56 + microGranule3 * 0.44) * outerGranuleZone;
+            float fineLightBrownMask = smoothstep(0.52, 0.84, (1.0 - microGranule1) * 0.50 + microGranule2 * 0.50) * outerGranuleZone;
 
-            vec3 edgeDarkDustCol = mix(vec3(0.04, 0.014, 0.005), vec3(0.16, 0.055, 0.015), microGranule2);
-            vec3 innerWarmBrownDust = mix(vec3(0.32, 0.14, 0.042), vec3(0.62, 0.34, 0.10), smoothWisps * 0.65);
-            float towardCoreBlend = smoothstep(0.64, 0.08, radialU);
-            plasmaCol = mix(plasmaCol, mix(edgeDarkDustCol, innerWarmBrownDust, towardCoreBlend), clamp(smoothDust * mix(0.88, 0.58, towardCoreBlend), 0.0, 0.92));
+            vec3 edgeColdDustCol = mix(vec3(0.07, 0.09, 0.13), vec3(0.22, 0.13, 0.07), microGranule2);
+            vec3 innerWarmBrownDust = mix(vec3(0.38, 0.19, 0.06), vec3(0.68, 0.40, 0.12), smoothWisps * 0.65);
+            float towardCoreBlend = smoothstep(0.74, 0.18, radialU);
+            plasmaCol = mix(plasmaCol, mix(edgeColdDustCol, innerWarmBrownDust, towardCoreBlend), clamp(smoothDust * mix(0.78, 0.44, towardCoreBlend), 0.0, 0.84));
 
-            plasmaCol = mix(plasmaCol, mix(vec3(0.05, 0.06, 0.08), vec3(0.15, 0.18, 0.23), microGranule3), clamp(fineGreyBlueMask * 0.65 * isGargantua, 0.0, 0.70));
-            plasmaCol = mix(plasmaCol, vec3(0.07, 0.022, 0.006), clamp(fineDarkBrownMask * 0.72 * isGargantua, 0.0, 0.75));
-            plasmaCol = mix(plasmaCol, vec3(0.42, 0.19, 0.058) * (0.75 + 0.50 * dopplerGentle), clamp(fineLightBrownMask * 0.70 * isGargantua, 0.0, 0.74));
+            // Addensamenti granulari sparsi azzurro-grigi, marroncini e ambra verso il bordo esterno su tutte le palette
+            vec3 coldBlueGreyDust = mix(vec3(0.14, 0.20, 0.28), vec3(0.30, 0.38, 0.48), microGranule3);
+            plasmaCol = mix(plasmaCol, coldBlueGreyDust * (0.78 + 0.35 * smoothWisps), clamp(fineGreyBlueMask * (0.66 + 0.18 * smoothstep(0.55, 0.95, radialU)), 0.0, 0.76));
+            plasmaCol = mix(plasmaCol, vec3(0.14, 0.07, 0.03), clamp(fineDarkBrownMask * 0.64, 0.0, 0.70));
+            plasmaCol = mix(plasmaCol, vec3(0.46, 0.25, 0.09) * (0.78 + 0.45 * dopplerGentle), clamp(fineLightBrownMask * 0.66, 0.0, 0.72));
 
-            // Sfumatura giallo-dorata ricca nella fascia intermedia tracciata
-            float goldTransitionZone = smoothstep(0.015, 0.09, radialU) * (1.0 - smoothstep(0.22, 0.56, radialU));
-            vec3 goldAuraCol = mix(blackbody(0.78, uPalette), vec3(0.98, 0.76, 0.22), 0.88);
-            plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.96, 0.84, 0.62), goldTransitionZone * 0.45 * isGargantua);
-            plasmaCol += goldAuraCol * (midGoldZone * 0.44 + goldTransitionZone * 0.28) * (0.48 + 0.60 * smoothWisps) * (1.0 - smoothDust * 0.55) * vertProf * (0.85 + 0.28 * sameSideBoost);
+            // Fascia giallo-dorata intermedia intorno al nucleo bianco
+            float goldTransitionZone = smoothstep(0.02, 0.12, radialU) * (1.0 - smoothstep(0.26, 0.58, radialU));
+            vec3 goldAuraCol = mix(blackbody(0.74, uPalette), vec3(1.0, 0.78, 0.24), isGargantua * 0.75 + 0.20);
+            plasmaCol += goldAuraCol * (midGoldZone * 0.38 + goldTransitionZone * 0.24) * (0.50 + 0.58 * smoothWisps) * (1.0 - smoothDust * 0.48) * vertProf * (0.86 + 0.26 * sameSideBoost);
 
             float leftBlueShift = smoothstep(0.08, 0.32, beta * cosTheta) * smoothstep(0.15, 0.65, radialU);
             plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.88, 0.95, 1.08) + vec3(0.10, 0.14, 0.22) * leftBlueShift, leftBlueShift * 0.45);
 
-            // Nucleo bianco confinato solo al bordino interno
-            vec3 brightWhite = mix(blackbody(0.90, uPalette), vec3(1.0, 0.97, 0.88), 0.92);
-            float tightWhiteMask = innerCoreMask * (1.0 - smoothstep(0.01, 0.11, radialU));
-            plasmaCol += brightWhite * (innerWhiteCore * 0.34 * tightWhiteMask + equatorFill * 0.09 * clumpLuminance * tightWhiteMask) * (1.0 - smoothDust * 0.78) * vertProf * (0.85 + 0.30 * sameSideBoost);
+            // Nucleo bianco caldissimo confinato attorno all'orizzonte
+            vec3 brightWhite = mix(blackbody(0.92, uPalette), vec3(1.0, 0.98, 0.92), 0.90);
+            float tightWhiteMask = innerCoreMask * (1.0 - smoothstep(0.015, 0.13, radialU));
+            plasmaCol += brightWhite * (innerWhiteCore * 0.38 * tightWhiteMask + equatorFill * 0.10 * clumpLuminance * tightWhiteMask) * (1.0 - smoothDust * 0.70) * vertProf * (0.86 + 0.28 * sameSideBoost);
 
             // Elimina alla radice l'anellino punteggiato secondario (raggi che girano >115° attorno all'orizzonte)
             float secondaryRingCut = smoothstep(-0.45, -0.10, dot(normalize(vel), rd));
@@ -400,6 +410,7 @@ precision highp float;
             if (dot(hit, normalize(ro)) > 0.25 * rs) frontTransmittance *= (1.0 - alphaAtten);
             if (transmittance < 0.005) break;
           }
+
 
 // ==================== [BLOCCO BH-02B — PARTE 5B DI 5: GETTI, ANELLO FOTONICO SOTTILE & CHIUSURA] ====================
           if (uShowJet > 0.5) {
