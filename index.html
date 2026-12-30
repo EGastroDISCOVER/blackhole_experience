@@ -152,6 +152,21 @@ precision highp float;
         float millerRad = rs * 0.058;
         bool hitMiller = false;
         float millerDistFromCam = 1e9;
+        float millerRho = 10.0;
+        vec3 millerClosestPt = vec3(0.0);
+
+        if (uShowMiller > 0.5) {
+          vec3 mRel0 = ro - millerPos;
+          float bM0 = dot(mRel0, rd);
+          float tClose0 = max(0.0, -bM0);
+          millerClosestPt = ro + rd * tClose0;
+          float dCenter0 = length(millerClosestPt - millerPos);
+          if (dCenter0 < millerRad * 1.22) {
+            hitMiller = true;
+            millerDistFromCam = tClose0;
+            millerRho = dCenter0 / max(1e-5, millerRad);
+          }
+        }
 
         vec3 pos = ro, vel = rd, accCol = vec3(0.0);
         float transmittance = 1.0, frontTransmittance = 1.0, minR = 100.0;
@@ -196,57 +211,43 @@ precision highp float;
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
 // ==================== [BLOCCO BH-02B — PARTE 2 DI 5: PIANETA DI MILLER IN PRIMO PIANO] ====================
-          if (uShowMiller > 0.5 && !hitMiller) {
-            vec3 mRel = pos - millerPos;
-            float segLen = length(seg);
-            vec3 segDir = seg / max(1e-6, segLen);
-            float bM = dot(mRel, segDir);
-            float atmoRadM = millerRad * 1.16;
-            float discM = bM * bM - (dot(mRel, mRel) - atmoRadM * atmoRadM);
-            if (discM > 0.0) {
-              float tCloseM = clamp(-bM, 0.0, segLen);
-              vec3 closestPtM = pos + segDir * tCloseM;
-              float distFromCenterM = length(closestPtM - millerPos);
-              if (distFromCenterM < atmoRadM) {
-                hitMiller = true;
-                millerDistFromCam = length(closestPtM - ro);
-                float rhoM = distFromCenterM / max(1e-5, millerRad);
+          if (hitMiller && transmittance > 0.01 && length(pos - ro) >= millerDistFromCam) {
+            float distFromCenterM = millerRho * millerRad;
+            vec3 radialOff = millerClosestPt - millerPos;
+            vec3 perpDir = (distFromCenterM > 1e-6) ? (radialOff / distFromCenterM) : vec3(0.0, 1.0, 0.0);
+            float zSphere = sqrt(max(0.0, 1.0 - min(1.0, millerRho * millerRho)));
+            vec3 nM = normalize(perpDir * min(1.0, millerRho) - rd * zSphere);
 
-                vec3 radialOff = closestPtM - millerPos;
-                vec3 perpDir = (distFromCenterM > 1e-6) ? (radialOff / distFromCenterM) : vec3(0.0, 1.0, 0.0);
-                float zSphere = sqrt(max(0.0, 1.0 - min(1.0, rhoM * rhoM)));
-                vec3 nM = normalize(perpDir * min(1.0, rhoM) - segDir * zSphere);
+            float lonM = fract((atan(nM.z, nM.x) + uTime * 0.15) / 6.2831853 + 0.5);
+            float latM = acos(clamp(nM.y, -1.0, 1.0)) / 3.14159265;
+            vec3 texM = (uHasMillerTex > 0.5)
+              ? texture2D(uMillerTex, vec2(lonM, latM)).rgb
+              : vec3(0.55);
+            vec3 darkOcean = mix(vec3(0.012, 0.065, 0.11), vec3(0.08, 0.32, 0.44), clamp(dot(texM, vec3(0.333)), 0.0, 1.0));
 
-                float lonM = fract((atan(nM.z, nM.x) + uTime * 0.15) / 6.2831853 + 0.5);
-                float latM = acos(clamp(nM.y, -1.0, 1.0)) / 3.14159265;
-                vec3 texM = (uHasMillerTex > 0.5)
-                  ? texture2D(uMillerTex, vec2(lonM, latM)).rgb
-                  : vec3(0.55);
-                vec3 darkOcean = mix(vec3(0.012, 0.065, 0.11), vec3(0.08, 0.32, 0.44), clamp(dot(texM, vec3(0.333)), 0.0, 1.0));
+            vec3 toCenter = normalize(-millerPos + vec3(0.0, 0.12, 0.0));
+            float ndotlM = dot(nM, toCenter);
+            float crescent = smoothstep(-0.08, 0.52, ndotlM);
+            float litPeak = pow(max(ndotlM, 0.0001), 1.45);
+            float ndotvM = zSphere;
 
-                vec3 toCenter = normalize(-millerPos + vec3(0.0, 0.12, 0.0));
-                float ndotlM = dot(nM, toCenter);
-                float crescent = smoothstep(-0.08, 0.52, ndotlM);
-                float litPeak = pow(max(ndotlM, 0.0001), 1.45);
-                float ndotvM = zSphere;
+            // Sfumatura dolce del contorno senza ingrandimento sulla linea bianca
+            float coreMaskM = smoothstep(1.04, 0.52, millerRho);
+            coreMaskM = coreMaskM * coreMaskM * (3.0 - 2.0 * coreMaskM);
 
-                float coreMaskM = smoothstep(1.02, 0.85, rhoM);
-                coreMaskM = coreMaskM * coreMaskM * (3.0 - 2.0 * coreMaskM);
+            float invV = max(0.0001, 1.0 - ndotvM);
+            float rimAtmo = pow(invV, 2.2) * smoothstep(1.18, 0.62, millerRho) * smoothstep(0.18, 0.75, millerRho);
+            vec3 atmoCol = mix(vec3(0.26, 0.72, 1.0), vec3(1.0, 0.93, 0.78), 0.48);
 
-                float invV = max(0.0001, 1.0 - ndotvM);
-                float rimAtmo = pow(invV, 2.3) * smoothstep(1.16, 0.85, rhoM);
-                vec3 atmoCol = mix(vec3(0.26, 0.72, 1.0), vec3(1.0, 0.93, 0.78), 0.48);
+            vec3 planetCol = darkOcean * (0.04 + 1.15 * crescent)
+                           + vec3(0.85, 0.94, 1.0) * litPeak * 0.48
+                           + atmoCol * rimAtmo * (0.20 + 0.85 * crescent);
 
-                vec3 planetCol = darkOcean * (0.04 + 1.15 * crescent)
-                               + vec3(0.85, 0.94, 1.0) * litPeak * 0.48
-                               + atmoCol * rimAtmo * (0.24 + 1.15 * crescent);
-
-                float totalAlphaM = clamp(max(coreMaskM, rimAtmo * 0.70), 0.0, 1.0);
-                accCol += transmittance * planetCol * totalAlphaM;
-                transmittance *= (1.0 - coreMaskM);
-                if (transmittance < 0.01) break;
-              }
-            }
+            float totalAlphaM = clamp(max(coreMaskM, rimAtmo * 0.45), 0.0, 1.0);
+            accCol += transmittance * planetCol * totalAlphaM;
+            transmittance *= (1.0 - coreMaskM);
+            millerDistFromCam = 1e9;
+            if (transmittance < 0.01) break;
           }
 // ==================== [BLOCCO BH-02B — PARTE 3 DI 5: DISCO — SPIRALE GALATTICA & POLVERI FRATTALI] ====================
           if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
@@ -401,45 +402,41 @@ precision highp float;
         float impactB = length(L), bCrit = 2.5980762 * rs;
         float frontDiskOcclude = smoothstep(0.02, 0.45, frontTransmittance);
 
-        // Anello bianco sfumato simmetricamente su entrambi i lati (interno ed esterno) senza alcun refuso
-        if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
-          float dB = impactB - bCrit;
-          float softWhiteCore = exp(-pow(dB / max(0.022, 0.044 * uMass), 2.0));
-          float softWhiteFeather = exp(-pow(dB / max(0.048, 0.095 * uMass), 2.0));
-          accCol += whiteCoreTint * (softWhiteCore * 1.85 + softWhiteFeather * 0.65) * frontDiskOcclude;
+        // Anello bianco sfumato simmetricamente su entrambi i lati e maschera continua al posto di !captured (zero linea interna)
+        float dB = impactB - bCrit;
+        float escapeMask = smoothstep(-0.025 * rs, 0.045 * rs, dB);
+        float millerOcc = hitMiller ? smoothstep(0.82, 1.06, millerRho) : 1.0;
+
+        float softWhiteCore = exp(-pow(dB / max(0.024, 0.048 * uMass), 2.0));
+        float softWhiteFeather = exp(-pow(dB / max(0.052, 0.105 * uMass), 2.0));
+        accCol += whiteCoreTint * (softWhiteCore * 2.15 + softWhiteFeather * 0.72) * frontDiskOcclude * millerOcc;
+
+        float bExcess = max(0.0, dB);
+        if (bExcess < 0.78 * rs) {
+          float sAng = atan(rotUv.y, rotUv.x) * viewSide;
+          float spinSpeed = uTime * (1.15 + 0.95 * uSpin);
+          float logDist = log(max(0.025, bExcess / max(0.1, rs)));
+          float streak1 = 0.5 + 0.5 * sin(sAng * 3.0 + logDist * 7.5 + spinSpeed);
+          float streak2 = 0.5 + 0.5 * sin(sAng * 5.0 + logDist * 11.5 + spinSpeed * 1.35 + 1.2);
+          float tidalNoise = fastNoise3(vec3(cos(sAng + spinSpeed * 0.45) * 2.3, sin(sAng + spinSpeed * 0.45) * 2.3, logDist * 3.6 + uTime * 0.65));
+          float spaghettiBeam = pow(max(0.0001, streak1 * 0.60 + streak2 * 0.40), 2.6) * smoothstep(0.28, 0.85, tidalNoise);
+          float tidalMask = smoothstep(0.025 * rs, 0.09 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
+          float spaghettiGlow = exp(-pow(bExcess / max(0.08, 0.24 * uMass), 2.0)) * smoothstep(0.0, 0.06 * rs, bExcess);
+          accCol += (mix(goldRadiantTint, whiteCoreTint, 0.62) * spaghettiBeam * tidalMask * 1.45 + goldRadiantTint * spaghettiGlow * 0.72) * escapeMask * frontDiskOcclude * millerOcc;
         }
 
-        // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco + bagliore ripristinato
-        if (!captured && !hitMiller) {
-          float bExcess = impactB - bCrit;
-          if (bExcess > 0.01 * rs && bExcess < 0.78 * rs) {
-            float sAng = atan(rotUv.y, rotUv.x) * viewSide;
-            float spinSpeed = uTime * (1.15 + 0.95 * uSpin);
-            float logDist = log(max(0.025, bExcess / max(0.1, rs)));
-            float streak1 = 0.5 + 0.5 * sin(sAng * 3.0 + logDist * 7.5 + spinSpeed);
-            float streak2 = 0.5 + 0.5 * sin(sAng * 5.0 + logDist * 11.5 + spinSpeed * 1.35 + 1.2);
-            float tidalNoise = fastNoise3(vec3(cos(sAng + spinSpeed * 0.45) * 2.3, sin(sAng + spinSpeed * 0.45) * 2.3, logDist * 3.6 + uTime * 0.65));
-            float spaghettiBeam = pow(max(0.0001, streak1 * 0.60 + streak2 * 0.40), 2.6) * smoothstep(0.28, 0.85, tidalNoise);
-            float tidalMask = smoothstep(0.015 * rs, 0.08 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
-            float spaghettiGlow = exp(-pow(bExcess / max(0.08, 0.24 * uMass), 2.0)) * smoothstep(0.0, 0.05 * rs, bExcess);
-            accCol += (mix(goldRadiantTint, whiteCoreTint, 0.62) * spaghettiBeam * tidalMask * 1.45 + goldRadiantTint * spaghettiGlow * 0.72) * transmittance;
-          }
+        float closeSkyDim = smoothstep(0.56, 1.44, nearScale);
+        accCol += escapeMask * frontDiskOcclude * millerOcc * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette) * (1.0 - closeSkyDim * 0.90);
 
-          float closeSkyDim = smoothstep(0.56, 1.44, nearScale);
-          accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette) * (1.0 - closeSkyDim * 0.90);
-        }
-
-        if (!hitMiller) {
-          float outsideShadow = smoothstep(-0.02 * rs, 0.06 * rs, impactB - bCrit);
-          float ambientSpaceGlow = exp(-screenR * 1.45) * outsideShadow;
-          vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
-          accCol += radiantMistCol * ambientSpaceGlow * 0.28 * frontDiskOcclude;
-        }
+        float ambientSpaceGlow = exp(-screenR * 1.45) * escapeMask;
+        vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
+        accCol += radiantMistCol * ambientSpaceGlow * 0.28 * frontDiskOcclude * millerOcc;
 
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
         gl_FragColor = vec4(clamp(accCol * (1.0 - 0.32 * smoothstep(0.65, 1.45, length(vUv))) + (hash21(gl_FragCoord.xy + fract(uTime) * 71.0) - 0.5) / 140.0, 0.0, 1.0), 1.0);
       }
     `;
+
 
 // ==================== [BLOCCO BH-03A] CATALOGO BUCHI NERI (POSIZIONE UNIFORME, PROPORZIONI REALI & MILLER) ====================
     const BH_CATALOG = [
