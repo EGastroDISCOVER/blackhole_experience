@@ -267,8 +267,7 @@ precision highp float;
             float tightRings = (48.0 / rNorm) - (20.0 * logR);
 
             vec2 dirXZ = hit.xz / max(0.001, rXZ);
-            float keplerOmega = (0.85 + 0.45 * uSpin) * pow(max(0.35, rNorm), -0.45);
-            float swirlAng = logR * 1.25 - uTime * keplerOmega;
+            float swirlAng = logR * 1.15 - uTime * (0.85 + 0.45 * uSpin);
             float cs = cos(swirlAng), sn = sin(swirlAng);
             vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
             vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
@@ -288,24 +287,26 @@ precision highp float;
             float microDustTex = (1.0 - microGranule1) * 0.56 + (1.0 - microGranule2) * 0.44;
             float granularNebula = smoothstep(0.20, 0.78, microDustTex) * nebulaCluster;
 
-            // 3 Livelli di spirali logaritmiche (onde di densità MRI) dinamiche fino al bordo esterno
+            // 3 Livelli di spirali concordi col moto originale
             float azOrb = atan(warpedOrb.y, warpedOrb.x);
             float warp = (dustGrain - 0.5) * 3.25 + (turbMacro - 0.5) * 1.55;
-            float spiralLvl1 = 0.5 + 0.5 * sin(azOrb * 2.0 - logR * 7.8 + warp);
-            float spiralLvl2 = 0.5 + 0.5 * sin(azOrb * 3.0 - logR * 13.5 - warp * 0.9 + dustFine * 2.2);
-            float spiralLvl3 = 0.5 + 0.5 * cos(azOrb * 5.0 - logR * 21.0 + warp * 1.2 - microGranule1 * 1.8);
+            float spiralLvl1 = 0.5 + 0.5 * sin(azOrb * 2.0 + logR * 7.8 + warp);
+            float spiralLvl2 = 0.5 + 0.5 * sin(azOrb * 3.0 + logR * 13.5 - warp * 0.9 + dustFine * 2.2);
+            float spiralLvl3 = 0.5 + 0.5 * cos(azOrb * 5.0 + logR * 21.0 + warp * 1.2 - microGranule1 * 1.8);
             float multiSpiral = spiralLvl1 * 0.46 + spiralLvl2 * 0.34 + spiralLvl3 * 0.20;
 
             float ring1 = 0.5 + 0.5 * sin(tightRings * 1.25 + warp);
             float ring2 = 0.5 + 0.5 * cos(tightRings * 2.35 + warp * 1.15);
             float grainMix = dustGrain * 0.42 + dustClump * 0.38 + dustFine * 0.20;
-            float clumps = smoothstep(0.20, 0.76, grainMix + (multiSpiral - 0.5) * 0.38);
+            float azWave = orb2.x * cos(dustGrain * 2.4) - orb2.y * sin(dustGrain * 2.4);
+            float clumps = smoothstep(0.20, 0.76, grainMix + azWave * 0.22 + (multiSpiral - 0.5) * 0.34);
             float wisps = smoothstep(0.08, 0.86, (ring1 * 0.34 + ring2 * 0.20 + multiSpiral * 0.46) * (0.40 + 1.08 * clumps) + grainMix * 0.32);
 
             float outerMask = smoothstep(0.14, 0.64, radialU);
             float edgeDustMask = smoothstep(0.28, 0.90, radialU);
             float innerCoreMask = 1.0 - smoothstep(0.02, 0.28, radialU);
             float midGoldZone = smoothstep(0.05, 0.24, radialU) * (1.0 - smoothstep(0.26, 0.58, radialU));
+
 // ==================== [BLOCCO BH-02B — PARTE 4 DI 5: DISCO — TEMPERATURA, COLORI & DOPPLER] ====================
             float yJagged = hit.y + (dustGrain - 0.5) * 0.160 * uMass + (dustFine - 0.5) * 0.100 * uMass + (microGranule1 - 0.5) * 0.058 * uMass;
             float vertNorm = abs(yJagged) / max(0.01, halfH * (0.76 + 0.64 * grainMix + 0.34 * granularNebula));
