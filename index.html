@@ -11,6 +11,7 @@
     html, body { width: 100%; height: 100%; overflow: hidden; background: #020308; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
   </style>
 </head>
+
 <body>
 <script>
 
@@ -458,6 +459,7 @@ precision highp float;
     `;
     wrap.appendChild(topBar);
     const topRight = topBar;
+
     const rotateHint = document.createElement('div');
     rotateHint.id = 'bhRotateHint';
     rotateHint.style.cssText = 'display:none;position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:6;width:min(92vw,360px);padding:6px 10px;border-radius:10px;background:rgba(5,9,20,0.94);border:1px solid rgba(212,175,55,0.65);color:#f3e5ab;font-size:10.5px;font-weight:700;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,0.75);';
@@ -503,7 +505,6 @@ precision highp float;
     topRight.querySelector('#bhInfoOpenBtn').onclick = () => { renderInfoModal(); infoCard.style.display = 'flex'; };
     infoCard.onclick = e => { if (e.target === infoCard) infoCard.style.display = 'none'; };
 
-
 // ==================== [BLOCCO BH-04] CURSORI MASSA/ROTAZIONE & SETUP WEBGL + TEXTURE ENCELADO ====================
     const hud = document.createElement('div');
     hud.id = 'bhBottomHud';
@@ -532,7 +533,7 @@ precision highp float;
           <input id="bhSpinSlider" type="range" min="0.00" max="0.998" step="0.002" value="0.998" style="width:100%;height:14px;accent-color:#38bdf8;cursor:pointer;">
         </label>
       </div>
-      <div id="bhHintLine" style="font-size:9px;color:#94a3b8;text-align:center;">☝️ Trascina · Pinch/Rotella Zoom</div>
+      <div id="bhHintLine" style="font-size:9px;color:#94a3b8;text-align:center;">☝️ Trascina per inclinare · Rotella/Pinch per Zoom</div>
     `;
     wrap.appendChild(hud);
     document.body.appendChild(wrap);
@@ -559,7 +560,6 @@ precision highp float;
     const uShowMillerLoc = gl.getUniformLocation(prog, 'uShowMiller');
     const uHasMillerTexLoc = gl.getUniformLocation(prog, 'uHasMillerTex');
     const uMillerTexLoc = gl.getUniformLocation(prog, 'uMillerTex');
-    const uPortraitOffsetLoc = gl.getUniformLocation(prog, 'uPortraitOffset');
 
     let hasMillerTex = 0.0;
     const millerTex = gl.createTexture();
@@ -583,12 +583,11 @@ precision highp float;
     massSlider.oninput = () => { massVal = parseFloat(massSlider.value) || 1.0; syncSliders(); };
     spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
 
+
 // ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
-    let portraitOffsetVal = 0.0;
     const updateOrientationLayout = () => {
       const winW = window.innerWidth, winH = window.innerHeight;
       const isPortrait = winH > winW && winW < 900;
-      portraitOffsetVal = isPortrait ? 0.14 : 0.0;
       const hintEl = document.getElementById('bhHintLine');
       if (hintEl) hintEl.style.display = isPortrait ? 'none' : 'block';
       if (rotateHint) {
@@ -675,7 +674,6 @@ precision highp float;
         });
       };
     });
-
     let lastX = 0, lastY = 0, dragging = false, pinchStart = 0;
     can.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
     window.addEventListener('pointermove', e => {
@@ -707,13 +705,8 @@ precision highp float;
       if (now - lastDrawTs < 15.6) return;
       lastDrawTs = now;
 
-      const winW = window.innerWidth, winH = window.innerHeight;
-      const isMobile = Math.min(winW, winH) < 768;
-      const baseScale = isMobile ? 0.85 : 0.92;
-      const maxDim = isMobile ? 960 : 1440;
-      const longSide = Math.max(winW, winH);
-      const scale = Math.min(baseScale, maxDim / Math.max(1, longSide));
-      const cw = Math.max(100, Math.round(winW * scale)), ch = Math.max(100, Math.round(winH * scale));
+      const dpr = Math.min(window.innerWidth, window.innerHeight) < 768 ? 0.72 : 0.90;
+      const cw = Math.max(100, Math.round(window.innerWidth * dpr)), ch = Math.max(100, Math.round(window.innerHeight * dpr));
       if (can.width !== cw || can.height !== ch) { can.width = cw; can.height = ch; }
       gl.viewport(0, 0, cw, ch);
       gl.useProgram(prog);
@@ -727,7 +720,6 @@ precision highp float;
       if (uDiskScaleLoc) gl.uniform1f(uDiskScaleLoc, diskScaleVal);
       if (uShowMillerLoc) gl.uniform1f(uShowMillerLoc, showMillerVal);
       if (uHasMillerTexLoc) gl.uniform1f(uHasMillerTexLoc, hasMillerTex);
-      if (uPortraitOffsetLoc) gl.uniform1f(uPortraitOffsetLoc, portraitOffsetVal);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, millerTex);
       if (uMillerTexLoc) gl.uniform1i(uMillerTexLoc, 0);
