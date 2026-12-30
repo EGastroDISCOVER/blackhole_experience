@@ -199,14 +199,15 @@ precision highp float;
             float radialFade = smoothstep(0.0, 0.055, radialU) * (1.0 - smoothstep(0.38, 1.0, radialU));
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
 
-            float kepOmega = (1.35 + 0.75 * uSpin) / pow(max(0.55, rNorm), 1.15);
-            float infallTwist = logR * 3.45 - uTime * kepOmega;
-            float cs = cos(infallTwist), sn = sin(infallTwist);
+            // Rotazione kepleriana riallineata al moto originale (concorde con il lato sinistro in avvicinamento)
+            float kepOmega = (0.95 + 0.55 * uSpin) / pow(max(0.65, rNorm), 0.85);
+            float swirlAng = logR * 1.85 + uTime * kepOmega;
+            float cs = cos(swirlAng), sn = sin(swirlAng);
             vec2 dirXZ = hit.xz / max(0.001, rXZ);
             vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
             vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
 
-            float streamCoord = (36.0 / rNorm) - (16.0 * logR) - uTime * (1.4 + 0.8 * uSpin);
+            float streamCoord = (40.0 / rNorm) - (18.0 * logR) + uTime * (1.1 + 0.65 * uSpin);
             float nMacro = fastNoise3(vec3(orb * 2.8, streamCoord * 0.22 + hit.y * 3.0));
             float nMid   = fastNoise3(vec3(orb2 * 6.8, streamCoord * 0.55 - hit.y * 7.2));
             float nMicro = fastNoise3(vec3(orb * 14.5, streamCoord * 1.10 + hit.y * 13.5));
