@@ -143,7 +143,7 @@ precision highp float;
         vec3 rd = normalize(fwd * (1.55 * fovAspect) + rotUv.x * right + rotUv.y * up);
 
         float rs = 0.94 * max(0.2, uMass);
-        float rInner = rs * 1.56;
+        float rInner = rs * 2.38;
         float rOuter = rs * 10.6 * max(0.65, uDiskScale);
 
         float millerOrbitR = rs * 5.85;
@@ -195,14 +195,13 @@ precision highp float;
           float rXZ = length(hit.xz);
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
-
 // ==================== [BLOCCO BH-02B — PARTE 2 DI 5: PIANETA DI MILLER IN PRIMO PIANO] ====================
-          if (uShowMiller > 0.5 && !hitMiller) {
+          if (uShowMiller > 0.5 && !hitMiller && dot(pos - ro, rd) < dot(-ro, rd) + 1.5 * rs) {
             vec3 mRel = pos - millerPos;
             float segLen = length(seg);
             vec3 segDir = seg / max(1e-6, segLen);
             float bM = dot(mRel, segDir);
-            float atmoRadM = millerRad * 1.16;
+            float atmoRadM = millerRad * 1.12;
             float discM = bM * bM - (dot(mRel, mRel) - atmoRadM * atmoRadM);
             if (discM > 0.0) {
               float tCloseM = clamp(-bM, 0.0, segLen);
@@ -221,9 +220,7 @@ precision highp float;
                 float lonM = fract((atan(nM.z, nM.x) + uTime * 0.15) / 6.2831853 + 0.5);
                 float latM = acos(clamp(nM.y, -1.0, 1.0)) / 3.14159265;
                 vec3 texM = (uHasMillerTex > 0.5)
-                  ? (texture2D(uMillerTex, vec2(lonM, latM)).rgb * 0.4
-                   + texture2D(uMillerTex, vec2(fract(lonM + 0.04), clamp(latM + 0.03, 0.01, 0.99))).rgb * 0.3
-                   + texture2D(uMillerTex, vec2(fract(lonM - 0.04), clamp(latM - 0.03, 0.01, 0.99))).rgb * 0.3)
+                  ? texture2D(uMillerTex, vec2(lonM, latM)).rgb
                   : vec3(0.55);
                 vec3 darkOcean = mix(vec3(0.012, 0.065, 0.11), vec3(0.08, 0.32, 0.44), clamp(dot(texM, vec3(0.333)), 0.0, 1.0));
 
@@ -233,79 +230,71 @@ precision highp float;
                 float litPeak = pow(max(ndotlM, 0.0001), 1.45);
                 float ndotvM = zSphere;
 
-                float ringPlaneDist = dot(-ro, rd);
-                float inFrontOfBg = step(millerDistFromCam, ringPlaneDist);
-                float cosBacklitM = inFrontOfBg * clamp(dot(normalize(millerPos - ro), normalize(-ro)), 0.0, 1.0);
-                float transitMaskM = smoothstep(0.84, 0.99, cosBacklitM);
-
-                // Nucleo opaco al 100% fino al lembo (non diventa mai bianco) + bordo sub-pixel dolce
-                float coreMaskM = smoothstep(1.03, 0.90, rhoM);
+                // Nucleo opaco stabile anti-aliasing (zero sfarfallio sul bianco e zero artefatti sul buco nero)
+                float coreMaskM = smoothstep(1.01, 0.86, rhoM);
                 coreMaskM = coreMaskM * coreMaskM * (3.0 - 2.0 * coreMaskM);
 
                 float invV = max(0.0001, 1.0 - ndotvM);
-                float rimAtmo = pow(invV, 2.2) * smoothstep(1.16, 0.88, rhoM);
-                float transitHalo = pow(invV, 2.5) * smoothstep(1.16, 0.90, rhoM) * transitMaskM;
+                float rimAtmo = pow(invV, 2.4) * smoothstep(1.12, 0.86, rhoM);
                 vec3 atmoCol = mix(vec3(0.26, 0.72, 1.0), vec3(1.0, 0.93, 0.78), 0.48);
-                vec3 transitCol = mix(atmoCol * 1.25, vec3(1.0, 0.96, 0.88), 0.45);
 
-                vec3 planetCol = darkOcean * (0.04 + 1.15 * crescent * (1.0 - transitMaskM * 0.25))
+                vec3 planetCol = darkOcean * (0.04 + 1.15 * crescent)
                                + vec3(0.85, 0.94, 1.0) * litPeak * 0.48
-                               + atmoCol * rimAtmo * (0.24 + 1.25 * crescent)
-                               + transitCol * transitHalo * 0.85;
+                               + atmoCol * rimAtmo * (0.24 + 1.10 * crescent);
 
-                float totalAlphaM = clamp(max(coreMaskM, rimAtmo * 0.75), 0.0, 1.0);
+                float totalAlphaM = clamp(max(coreMaskM, rimAtmo * 0.65), 0.0, 1.0);
                 accCol += transmittance * planetCol * totalAlphaM;
                 transmittance *= (1.0 - coreMaskM);
                 if (transmittance < 0.01) break;
               }
             }
           }
-// ==================== [BLOCCO BH-02B — PARTE 3 DI 5: DISCO — TURBOLENZA & POLVERI FRATTALI] ====================
+// ==================== [BLOCCO BH-02B — PARTE 3 DI 5: DISCO — SPIRALE GALATTICA & POLVERI FRATTALI] ====================
           if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
-            float radialFade = smoothstep(0.0, 0.045, radialU) * (1.0 - smoothstep(0.42, 1.0, radialU));
+            float radialFade = smoothstep(0.0, 0.055, radialU) * (1.0 - smoothstep(0.42, 1.0, radialU));
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
-            float tightRings = (48.0 / rNorm) - (20.0 * logR);
+            float tightRings = (26.0 / rNorm) - (14.0 * logR);
 
+            // Avvolgimento logaritmico galattico (curva a spirale come galassia, stesso senso del moto originale)
             vec2 dirXZ = hit.xz / max(0.001, rXZ);
-            float swirlAng = logR * 1.15 - uTime * (0.85 + 0.45 * uSpin);
+            float swirlAng = logR * 3.35 - uTime * (0.85 + 0.45 * uSpin);
             float cs = cos(swirlAng), sn = sin(swirlAng);
             vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
             vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
 
-            // Domain Warping frattale multi-scala per polveri e filamenti estremamente articolati
-            float turbMacro = fastNoise3(vec3(orb * 1.65, tightRings * 0.16 + hit.y * 2.1));
-            vec2 warpedOrb = orb + vec2(turbMacro - 0.5, fastNoise3(vec3(orb.yx * 2.2, logR * 2.6)) - 0.5) * 0.52;
+            // Domain Warping frattale multi-scala lungo i bracci della spirale galattica
+            float turbMacro = fastNoise3(vec3(orb * 1.55, logR * 1.45 + hit.y * 2.1));
+            vec2 warpedOrb = orb + vec2(turbMacro - 0.5, fastNoise3(vec3(orb.yx * 2.0, logR * 2.2)) - 0.5) * 0.48;
 
-            float dustGrain = fastNoise3(vec3(warpedOrb * 2.45, tightRings * 0.24 + hit.y * 2.8));
-            float dustFine = fastNoise3(vec3(orb2 * 6.8, tightRings * 0.72 - hit.y * 8.0));
-            float dustClump = fastNoise3(vec3(warpedOrb * 8.6, tightRings * 0.92 + hit.y * 10.5));
+            float dustGrain = fastNoise3(vec3(warpedOrb * 2.35, logR * 1.85 + hit.y * 2.8));
+            float dustFine = fastNoise3(vec3(orb2 * 6.2, logR * 3.40 - hit.y * 7.8));
+            float dustClump = fastNoise3(vec3(warpedOrb * 7.8, logR * 4.10 + hit.y * 10.2));
 
             // Micro-polveri granulari ad alta frequenza ammassate a zone + grumi sottili sul bordo
-            float microGranule1 = fastNoise3(vec3(warpedOrb * 18.5, tightRings * 1.75 + hit.y * 21.0));
-            float microGranule2 = fastNoise3(vec3(orb2 * 31.0, tightRings * 2.65 - hit.y * 33.0));
+            float microGranule1 = fastNoise3(vec3(warpedOrb * 17.5, logR * 5.8 + hit.y * 20.0));
+            float microGranule2 = fastNoise3(vec3(orb2 * 29.0, logR * 8.4 - hit.y * 32.0));
             float nebulaCluster = smoothstep(0.30, 0.74, (1.0 - dustGrain) * 0.52 + (1.0 - dustClump) * 0.48);
             float microDustTex = (1.0 - microGranule1) * 0.56 + (1.0 - microGranule2) * 0.44;
             float granularNebula = smoothstep(0.20, 0.78, microDustTex) * nebulaCluster;
 
-            // 3 Livelli di spirali concordi col moto originale
+            // Bracci a spirale galattica avvolgenti (eliminazione effetto ventaglio)
             float azOrb = atan(warpedOrb.y, warpedOrb.x);
-            float warp = (dustGrain - 0.5) * 3.25 + (turbMacro - 0.5) * 1.55;
-            float spiralLvl1 = 0.5 + 0.5 * sin(azOrb * 2.0 + logR * 7.8 + warp);
-            float spiralLvl2 = 0.5 + 0.5 * sin(azOrb * 3.0 + logR * 13.5 - warp * 0.9 + dustFine * 2.2);
-            float spiralLvl3 = 0.5 + 0.5 * cos(azOrb * 5.0 + logR * 21.0 + warp * 1.2 - microGranule1 * 1.8);
-            float multiSpiral = spiralLvl1 * 0.46 + spiralLvl2 * 0.34 + spiralLvl3 * 0.20;
+            float warp = (dustGrain - 0.5) * 2.85 + (turbMacro - 0.5) * 1.45;
+            float spiralLvl1 = 0.5 + 0.5 * sin(azOrb * 2.0 + logR * 3.2 + warp);
+            float spiralLvl2 = 0.5 + 0.5 * sin(azOrb * 3.0 + logR * 5.4 - warp * 0.85 + dustFine * 2.0);
+            float spiralLvl3 = 0.5 + 0.5 * cos(azOrb * 4.0 + logR * 8.2 + warp * 1.1 - microGranule1 * 1.6);
+            float multiSpiral = spiralLvl1 * 0.48 + spiralLvl2 * 0.32 + spiralLvl3 * 0.20;
 
-            float ring1 = 0.5 + 0.5 * sin(tightRings * 1.25 + warp);
-            float ring2 = 0.5 + 0.5 * cos(tightRings * 2.35 + warp * 1.15);
+            float ring1 = 0.5 + 0.5 * sin(tightRings * 0.85 + warp);
+            float ring2 = 0.5 + 0.5 * cos(tightRings * 1.55 + warp * 1.15);
             float grainMix = dustGrain * 0.42 + dustClump * 0.38 + dustFine * 0.20;
-            float azWave = orb2.x * cos(dustGrain * 2.4) - orb2.y * sin(dustGrain * 2.4);
-            float clumps = smoothstep(0.20, 0.76, grainMix + azWave * 0.22 + (multiSpiral - 0.5) * 0.34);
-            float wisps = smoothstep(0.08, 0.86, (ring1 * 0.34 + ring2 * 0.20 + multiSpiral * 0.46) * (0.40 + 1.08 * clumps) + grainMix * 0.32);
+            float clumps = smoothstep(0.20, 0.76, grainMix + (multiSpiral - 0.5) * 0.42);
+            float wisps = smoothstep(0.08, 0.86, (ring1 * 0.24 + ring2 * 0.16 + multiSpiral * 0.60) * (0.40 + 1.08 * clumps) + grainMix * 0.32);
 
             float outerMask = smoothstep(0.14, 0.64, radialU);
             float edgeDustMask = smoothstep(0.28, 0.90, radialU);
-            float innerCoreMask = 1.0 - smoothstep(0.02, 0.28, radialU);
-            float midGoldZone = smoothstep(0.05, 0.24, radialU) * (1.0 - smoothstep(0.26, 0.58, radialU));
+            float innerCoreMask = 1.0 - smoothstep(0.03, 0.26, radialU);
+            float midGoldZone = smoothstep(0.04, 0.22, radialU) * (1.0 - smoothstep(0.24, 0.56, radialU));
 
 // ==================== [BLOCCO BH-02B — PARTE 4 DI 5: DISCO — TEMPERATURA, COLORI & DOPPLER] ====================
             float yJagged = hit.y + (dustGrain - 0.5) * 0.160 * uMass + (dustFine - 0.5) * 0.100 * uMass + (microGranule1 - 0.5) * 0.058 * uMass;
@@ -407,24 +396,15 @@ precision highp float;
         float screenR = length(rotUv), ringPlaneDist = dot(-ro, rd);
         if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
           float ringRadial = abs(length(L) - 2.5980762 * rs);
-          float continuousCore = exp(-pow(ringRadial / max(0.018, 0.034 * uMass), 2.0));
-          float continuousGold = exp(-pow(ringRadial / max(0.052, 0.130 * uMass), 2.0));
-          float continuousHalo = exp(-pow(ringRadial / max(0.115, 0.285 * uMass), 2.0));
-          accCol += mix(goldRadiantTint, whiteCoreTint, continuousCore) * (continuousCore * 1.95 + continuousGold * 1.15 + continuousHalo * 0.48) * smoothstep(0.02, 0.45, frontTransmittance);
+          float continuousCore = exp(-pow(ringRadial / max(0.016, 0.030 * uMass), 2.0));
+          float continuousGold = exp(-pow(ringRadial / max(0.044, 0.105 * uMass), 2.0));
+          accCol += mix(goldRadiantTint, whiteCoreTint, continuousCore) * (continuousCore * 1.95 + continuousGold * 0.95) * smoothstep(0.02, 0.45, frontTransmittance);
         }
 
         if (!captured && !hitMiller) {
-          float bExcess = length(L) - 2.5980762 * rs;
-          if (bExcess > 0.02 * rs && bExcess < 1.25 * rs) {
-            float sAng = atan(rotUv.y, rotUv.x), spinSpeed = uTime * (1.2 + 1.1 * uSpin), logDist = log(max(0.04, bExcess / max(0.1, rs)));
-            float spiral1 = 0.5 + 0.5 * sin(sAng * 3.0 - logDist * 7.5 - spinSpeed), spiral2 = 0.5 + 0.5 * sin(sAng * 5.0 - logDist * 11.0 - spinSpeed * 1.35 + 1.4);
-            float flowNoise = fastNoise3(vec3(cos(sAng - spinSpeed * 0.4) * 2.2, sin(sAng - spinSpeed * 0.4) * 2.2, logDist * 3.5 + uTime * 0.65));
-            float beam = pow(max(0.0001, spiral1 * 0.62 + spiral2 * 0.38), 3.0) * smoothstep(0.30, 0.86, flowNoise);
-            accCol += mix(goldRadiantTint, whiteCoreTint, 0.65) * beam * smoothstep(0.03 * rs, 0.18 * rs, bExcess) * (1.0 - smoothstep(0.45 * rs, 1.25 * rs, bExcess)) * 1.45 * transmittance;
-          }
           float closeSkyDim = smoothstep(0.56, 1.44, nearScale);
           accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette) * (1.0 - closeSkyDim * 0.90);
-          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.22 * (1.0 - closeSkyDim * 0.88) * transmittance;
+          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.14 * (1.0 - closeSkyDim * 0.88) * transmittance;
         }
 
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
