@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>EGastro Black Hole</title>
+  <link rel="stylesheet" href="https://googleapis.com">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #020308; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+  </style>
+</head>
+<body>
+<script>
+
+// ==================== [BLOCCO BH-01] APERTURA MODALE BUCO NERO DA SOLAR 3D & SHADER ====================
+(function () {
+  'use strict';
+
+  const BH_STATE = { active: false, rafId: null, pureUniverse: false, cinemaMode: false };
+
+  window.closeBlackHole3D = function () {
+    BH_STATE.active = false;
+    if (BH_STATE.rafId) { cancelAnimationFrame(BH_STATE.rafId); BH_STATE.rafId = null; }
+    const wrap = document.getElementById('egastro-bh-3d-modal');
+    if (wrap) wrap.style.display = 'none';
+    if (typeof SIM3D !== 'undefined' && SIM3D.active && !SIM3D.rafId && typeof renderSolar3DLoop === 'function') {
+      SIM3D.lastTs = performance.now();
+      SIM3D.rafId = requestAnimationFrame(renderSolar3DLoop);
+    }
+  };
+
+  window.openBlackHole3D = function () {
+    if (BH_STATE.active) return;
+    if (typeof SIM3D !== 'undefined') {
+      SIM3D.bodyMenuOpen = false;
+      SIM3D.layersMenuOpen = false;
+      SIM3D.dateMenuOpen = false;
+      if (typeof updateSolarHudPanel === 'function') updateSolarHudPanel();
+      if (SIM3D.rafId) { cancelAnimationFrame(SIM3D.rafId); SIM3D.rafId = null; }
+    }
+
+    const existing = document.getElementById('egastro-bh-3d-modal');
+    if (existing) {
+      existing.style.display = 'block';
+      BH_STATE.active = true;
+      if (typeof existing._startLoop === 'function') existing._startLoop();
+      return;
+    }
+
+    const VS_BH = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+
+    const FS_BH = `
+precision highp float;
+      varying vec2 vUv;
+      uniform float uTime, uTilt, uRoll, uZoom, uAspect, uPalette, uSpin, uMass;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float hash31(vec3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+
+      float fastNoise3(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        vec3 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), u.x),
+              mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), u.x), u.y),
+          mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), u.x),
+              mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), u.x), u.y),
+          u.z
+        );
+      }
+
+// ==================== [BLOCCO BH-02A] PALETTE ASTROFISICHE REALI (GARGANTUA BRONZO-PLATINO) ====================
+      vec3 blackbody(float t, float pal) {
+        t = clamp(t, 0.0, 1.0);
+        vec3 c0 = vec3(0.06, 0.025, 0.008), c1 = vec3(0.36, 0.17, 0.055), c2 = vec3(0.74, 0.44, 0.18);
+        vec3 c3 = vec3(0.96, 0.76, 0.48),  c4 = vec3(1.00, 0.94, 0.82),  c5 = vec3(1.00, 0.99, 0.98);
+
+        if (pal > 0.5 && pal < 1.5) {
+          c0 = vec3(0.12, 0.008, 0.001); c1 = vec3(0.68, 0.07, 0.005); c2 = vec3(0.98, 0.26, 0.015);
+          c3 = vec3(1.00, 0.56, 0.06); c4 = vec3(1.00, 0.84, 0.36); c5 = vec3(1.00, 0.96, 0.82);
+        } else if (pal > 1.5 && pal < 2.5) {
+          c0 = vec3(0.01, 0.04, 0.14); c1 = vec3(0.05, 0.26, 0.68); c2 = vec3(0.16, 0.58, 0.96);
+          c3 = vec3(0.48, 0.84, 1.00); c4 = vec3(0.84, 0.96, 1.00); c5 = vec3(0.98, 0.99, 1.00);
+        } else if (pal > 2.5) {
+          c0 = vec3(0.10, 0.01, 0.05); c1 = vec3(0.52, 0.08, 0.22); c2 = vec3(0.92, 0.32, 0.18);
+          c3 = vec3(1.00, 0.72, 0.34); c4 = vec3(0.92, 0.96, 1.00); c5 = vec3(1.00, 1.00, 1.00);
+        }
+
+        vec3 c = mix(c0, c1, smoothstep(0.00, 0.24, t));
+        c = mix(c, c2, smoothstep(0.20, 0.48, t));
+        c = mix(c, c3, smoothstep(0.44, 0.70, t));
+        c = mix(c, c4, smoothstep(0.66, 0.88, t));
+        return mix(c, c5, smoothstep(0.84, 1.00, t));
+      }
+
+      vec3 bgSky(vec3 dir, float centerGlow, float pal) {
+        vec3 sky = mix(vec3(0.002, 0.003, 0.006), (pal < 1.5) ? vec3(0.024, 0.015, 0.009) : vec3(0.010, 0.018, 0.034), centerGlow * 0.5);
+        vec3 p = dir * 115.0, id = floor(p), f = fract(p) - 0.5;
+        float h = hash31(id);
+        if (h > 0.95) {
+          vec3 offset = (vec3(hash31(id + 1.3), hash31(id + 2.7), hash31(id + 4.1)) - 0.5) * 0.5;
+          float st = smoothstep(0.14, 0.0, length(f - offset)) * smoothstep(0.95, 0.999, h);
+          sky += mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.91, 0.76), fract(h * 41.0)) * st * 1.2;
+        }
+        return sky;
+      }
+
+
+// ==================== [BLOCCO BH-02B] BUCO NERO + PIANETA DI MILLER SFOCATO & TRANSITO ====================
+      uniform float uDiskScale, uShowMiller, uHasMillerTex;
+      uniform sampler2D uMillerTex;
+
+      void main() {
+        float cr = cos(uRoll), sr = sin(uRoll);
+        vec2 rotUv = vec2(vUv.x * uAspect * cr - vUv.y * sr, vUv.x * uAspect * sr + vUv.y * cr);
+        float camDist = 12.2 / max(0.2, uZoom);
+        vec3 ro = vec3(0.0, sin(uTilt) * camDist, cos(uTilt) * camDist);
+        vec3 fwd = normalize(-ro);
+        vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+        vec3 up = cross(right, fwd);
+        vec3 rd = normalize(fwd * 1.55 + rotUv.x * right + rotUv.y * up);
+
+        float rs = 0.94 * max(0.2, uMass);
+        float rInner = rs * 2.28;
+        float rOuter = rs * 10.6 * max(0.65, uDiskScale);
+
+        float millerOrbitR = rs * 5.85;
+        float millerAng = 2.68 + uTime * 0.08;
+        vec3 millerPos = vec3(cos(millerAng) * millerOrbitR, rs * 1.25, sin(millerAng) * millerOrbitR);
+        float millerRad = rs * 0.058;
+        bool hitMiller = false;
+        float millerDistFromCam = 1e9;
+
+        vec3 pos = ro, vel = rd, accCol = vec3(0.0);
+        float transmittance = 1.0, minR = 100.0;
+        bool captured = false;
+
+        vec3 L = cross(pos, vel);
+        float h2 = dot(L, L);
+        float viewSide = sign(uTilt + 0.0001), zoomDarkness = smoothstep(0.90, 1.65, uZoom);
+
+        for (int i = 0; i < 110; i++) {
+          float r = length(pos);
+          if (r <= rs * 1.01) { captured = true; break; }
+          if (r > 24.0 && dot(pos, vel) > 0.0) break;
+
+          float rScaled = r / max(0.25, rs);
+          float dLam = clamp(0.024 * rScaled * rScaled * rs, 0.012 * rs, 0.50);
+          dLam = min(dLam, max(0.009 * rs, (abs(pos.y) + 0.02 * rs) / max(0.16, abs(vel.y)) * 0.48));
+
+          float r2 = r * r, r5 = r2 * r2 * r;
+          vec3 acc = (-1.5 * rs * h2 / max(0.0001, r5)) * pos;
+          vec3 nextPos = pos + vel * dLam + 0.5 * acc * dLam * dLam;
+          float nr = length(nextPos);
+          if (nr <= rs * 1.01) { captured = true; break; }
+
+          float nr2 = nr * nr, nr5 = nr2 * nr2 * nr;
+          vec3 nextVel = vel + 0.5 * (acc + (-1.5 * rs * h2 / max(0.0001, nr5)) * nextPos) * dLam;
+
+          vec3 seg = nextPos - pos;
+          float tClosest = clamp(-dot(pos, seg) / max(1e-8, dot(seg, seg)), 0.0, 1.0);
+          float rSeg = length(pos + seg * tClosest);
+          minR = min(minR, rSeg);
+          if (rSeg <= rs * 1.01) { captured = true; break; }
+
+          bool crossedPlane = (pos.y > 0.0 && nextPos.y <= 0.0) || (pos.y < 0.0 && nextPos.y >= 0.0);
+          vec3 hit = mix(pos, nextPos, crossedPlane ? clamp(-pos.y / (nextPos.y - pos.y), 0.0, 1.0) : 0.5);
+          float rXZ = length(hit.xz);
+          float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
+          float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
+
+          if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
+            float radialFade = smoothstep(0.0, 0.065, radialU) * (1.0 - smoothstep(0.32, 1.0, radialU));
+            float ang = atan(hit.z, hit.x), phase = ang - uTime * (0.85 + 0.45 * uSpin);
+            float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
+            float tightRings = (48.0 / rNorm) - (20.0 * logR), swirl = phase + logR * 1.15;
+
+            float dustGrain = fastNoise3(vec3(cos(swirl) * 1.65, sin(swirl) * 1.65, tightRings * 0.18 + hit.y * 2.0));
+            float dustFine = fastNoise3(vec3(cos(swirl * 2.0) * 3.8, sin(swirl * 2.0) * 3.8, tightRings * 0.45 - hit.y * 5.0));
+
+            float warp = (dustGrain - 0.5) * 2.1;
+            float ring1 = 0.5 + 0.5 * sin(tightRings * 1.25 + warp), ring2 = 0.5 + 0.5 * cos(tightRings * 2.25 + warp * 1.1);
+            float clumps = smoothstep(0.12, 0.88, dustGrain + sin(phase * 2.0 + dustGrain * 1.8) * 0.12);
+            float wisps = smoothstep(0.08, 0.92, (ring1 * 0.55 + ring2 * 0.25) * (0.58 + 0.72 * clumps) + dustGrain * 0.30);
+
+            float yJagged = hit.y + (dustGrain - 0.5) * 0.075 * uMass + (dustFine - 0.5) * 0.04 * uMass;
+            float vertNorm = abs(yJagged) / max(0.01, halfH * (0.78 + 0.42 * dustGrain));
+            float vertProf = crossedPlane ? 1.0 : exp(-vertNorm * vertNorm * 2.15);
+
+            float dustBelt = smoothstep(0.09, 0.56, radialU) * exp(-pow(yJagged / max(0.01, halfH * 0.30), 2.0));
+            float darkDust = dustBelt * smoothstep(0.28, 0.78, (1.0 - dustGrain) * 0.55 + (1.0 - dustFine) * 0.45) * (0.48 + 0.62 * exp(-pow(uTilt * 3.2, 2.0)));
+
+            float beta = clamp(sqrt(0.5 * rs / max(rXZ, rs * 1.02)) * (0.85 + 0.28 * uSpin), 0.08, 0.78);
+            float cosTheta = dot(normalize(vec3(hit.z, 0.0, -hit.x) + vec3(1e-5, 0.0, 0.0)), -rd);
+            float dopplerGentle = clamp(1.0 + 0.26 * beta * cosTheta, 0.82, 1.32);
+            float gravRedshift = sqrt(clamp(1.0 - rs / max(rXZ, rs * 1.06), 0.35, 1.0));
+
+            float screenSide = rotUv.y * viewSide;
+            float sameSideBoost = smoothstep(-0.12, 0.22, screenSide), oppositeSideTint = smoothstep(0.08, -0.25, screenSide);
+            float hotDist = (rXZ - (rInner + 0.08 * uMass)) / max(0.05, 0.34 * uMass);
+            float innerWhiteCore = exp(-hotDist * hotDist) * (0.58 + 0.36 * sameSideBoost);
+
+            float baseTemp = pow(max(0.001, 1.0 - radialU), 0.76) * (0.78 + 0.22 * sameSideBoost) + wisps * 0.18 + innerWhiteCore - darkDust * 0.36 - oppositeSideTint * 0.22;
+            float temp = clamp(baseTemp * mix(0.88, 1.12, (dopplerGentle - 0.82) / 0.50) * gravRedshift, 0.0, 1.0);
+            float layerWeight = crossedPlane ? 1.0 : clamp(dLam * 2.85, 0.14, 0.62);
+            float alpha = clamp(radialFade * vertProf * (0.84 + 0.16 * wisps) * layerWeight * 1.25, 0.0, 0.99);
+
+            vec3 plasmaCol = blackbody(temp, uPalette) * (0.78 + 0.78 * wisps) * (1.0 - darkDust * 0.80) * (0.96 + 0.48 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint) * dopplerGentle;
+            float leftBlueShift = smoothstep(0.08, 0.32, beta * cosTheta) * smoothstep(0.15, 0.65, radialU);
+            plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.88, 0.95, 1.08) + vec3(0.10, 0.14, 0.22) * leftBlueShift, leftBlueShift * 0.45);
+            plasmaCol += mix(blackbody(0.88, uPalette), vec3(1.0, 0.97, 0.88), 0.86) * innerWhiteCore * vertProf * (0.80 + 0.45 * sameSideBoost) * 1.02;
+
+            accCol += transmittance * plasmaCol * alpha * 1.62;
+            transmittance *= (1.0 - alpha * (0.90 + darkDust * 0.65));
+            if (transmittance < 0.01) break;
+          }
+          if (uShowMiller > 0.5 && !hitMiller) {
+            vec3 mRel = pos - millerPos;
+            float segLen = length(seg);
+            vec3 segDir = seg / max(1e-6, segLen);
+            float bM = dot(mRel, segDir);
+            float discM = bM * bM - (dot(mRel, mRel) - millerRad * millerRad);
+            if (discM > 0.0) {
+              float tHitM = -bM - sqrt(discM);
+              if (tHitM >= 0.0 && tHitM <= segLen) {
+                hitMiller = true;
+                vec3 hitPtM = pos + segDir * tHitM;
+                millerDistFromCam = length(hitPtM - ro);
+                vec3 nM = normalize(hitPtM - millerPos);
+                vec3 vM = -segDir;
+
+                float lonM = fract((atan(nM.z, nM.x) + uTime * 0.15) / 6.2831853 + 0.5);
+                float latM = acos(clamp(nM.y, -1.0, 1.0)) / 3.14159265;
+                vec3 texM = (uHasMillerTex > 0.5)
+                  ? (texture2D(uMillerTex, vec2(lonM, latM)).rgb * 0.4
+                   + texture2D(uMillerTex, vec2(fract(lonM + 0.04), clamp(latM + 0.03, 0.01, 0.99))).rgb * 0.3
+                   + texture2D(uMillerTex, vec2(fract(lonM - 0.04), clamp(latM - 0.03, 0.01, 0.99))).rgb * 0.3)
+                  : vec3(0.55);
+                vec3 darkOcean = mix(vec3(0.012, 0.065, 0.11), vec3(0.08, 0.32, 0.44), clamp(dot(texM, vec3(0.333)), 0.0, 1.0));
+
+                vec3 toCenter = normalize(-millerPos + vec3(0.0, 0.12, 0.0));
+                float ndotlM = dot(nM, toCenter);
+                float crescent = smoothstep(-0.02, 0.42, ndotlM);
+                float litPeak = pow(max(ndotlM, 0.0), 1.45);
+                float ndotvM = max(dot(nM, vM), 0.0);
+
+                float limbSoft = smoothstep(0.0, 0.44, ndotvM);
+                limbSoft = limbSoft * limbSoft * (3.0 - 2.0 * limbSoft);
+
+                float rimAtmo = pow(1.0 - ndotvM, 2.2) * smoothstep(0.0, 0.28, ndotvM);
+                vec3 atmoCol = mix(vec3(0.28, 0.68, 0.88), vec3(1.0, 0.92, 0.76), 0.52);
+
+                vec3 planetCol = darkOcean * (0.05 + 1.15 * crescent)
+                               + vec3(0.85, 0.94, 1.0) * litPeak * 0.55
+                               + atmoCol * rimAtmo * (0.14 + 1.45 * crescent);
+
+                accCol += transmittance * planetCol * limbSoft;
+                transmittance *= (1.0 - limbSoft);
+                if (transmittance < 0.01) break;
+              }
+            }
+          }
+          pos = nextPos; vel = nextVel;
+        }
+
+        vec3 whiteCoreTint = mix(blackbody(0.95, uPalette), vec3(1.0, 0.99, 0.95), 0.92);
+        vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.88, 0.54), 0.78);
+        float screenR = length(rotUv);
+
+        if (!hitMiller || millerDistFromCam > camDist) {
+          float impactB = length(L);
+          float bCrit = 2.598 * rs;
+          float dB = impactB - bCrit;
+          float shadowSoftness = mix(0.28 * rs, 0.12 * rs, zoomDarkness);
+          float innerDarkMask = smoothstep(-shadowSoftness, 0.05 * rs, dB);
+          float rimSpread = (dB > 0.0) ? (0.036 * uMass) : (0.075 * uMass);
+          float softRimCore = exp(-pow(dB / max(0.018, rimSpread), 2.0));
+          float softGoldAura = exp(-pow((dB - 0.015 * rs) / max(0.045, 0.11 * uMass), 2.0));
+          float rimBlend = mix(0.25 * (1.0 - zoomDarkness * 0.85), 1.0, innerDarkMask);
+          accCol += (whiteCoreTint * softRimCore * 2.15 + goldRadiantTint * softGoldAura * 1.05) * rimBlend * (0.35 + 0.65 * transmittance);
+        }
+
+        if (!captured && !hitMiller) {
+          float rRatio = minR / max(0.1, rs);
+          if (rRatio > 1.49 && rRatio < 2.55) {
+            float sAng = atan(rotUv.y, rotUv.x);
+            float spinSpeed = uTime * (1.2 + 1.1 * uSpin);
+            float logDist = log(max(0.04, rRatio - 1.45));
+            float spiral1 = 0.5 + 0.5 * sin(sAng * 3.0 - logDist * 7.5 - spinSpeed);
+            float spiral2 = 0.5 + 0.5 * sin(sAng * 5.0 - logDist * 11.0 - spinSpeed * 1.35 + 1.4);
+            float flowNoise = fastNoise3(vec3(cos(sAng - spinSpeed * 0.4) * 2.2, sin(sAng - spinSpeed * 0.4) * 2.2, logDist * 3.5 + uTime * 0.65));
+            float beam = pow(spiral1 * 0.62 + spiral2 * 0.38, 3.2) * smoothstep(0.32, 0.88, flowNoise);
+            float suctionMask = smoothstep(1.49, 1.55, rRatio) * (1.0 - smoothstep(1.85, 2.55, rRatio));
+            accCol += mix(goldRadiantTint, whiteCoreTint, 0.72) * beam * suctionMask * 1.55 * (0.35 + 0.65 * transmittance);
+          }
+
+          accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette);
+          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.26 * (0.25 + 0.75 * transmittance);
+        }
+
+        accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
+        float vig = 1.0 - 0.32 * smoothstep(0.65, 1.45, length(vUv));
+        float dither = (hash21(gl_FragCoord.xy + fract(uTime) * 71.0) - 0.5) / 140.0;
+        gl_FragColor = vec4(clamp(accCol * vig + dither, 0.0, 1.0), 1.0);
+      }
+    `;
+
+
+// ==================== [BLOCCO BH-03A] CATALOGO BUCHI NERI (POSIZIONE UNIFORME, PROPORZIONI REALI & MILLER) ====================
+    const BH_CATALOG = [
+      {
+        id: 'kerr', pal: 0, mass: 1.00, diskScale: 1.00, miller: true, spin: 0.998, tilt: 4.0, roll: -16.0, name: 'Kerr Estremo (Gargantua)',
+        subIt: 'Relativistico · Spin a* = 0,998 · Pianeta di Miller',
+        descIt: 'Buco nero rotante al limite fisico di Thorne (a* = 0,998): il trascinamento dello spaziotempo porta l’ISCO vicinissimo all’orizzonte generando il doppio arco luminoso. Sulla cuspide orbita il Pianeta di Miller (mappato con Encelado).',
+        rows: [
+          ['Limite di Thorne (a*)', '0,998 cJ / GM²'], ['ISCO (Orbita Interna)', '1,237 Rs (Prograda)'],
+          ['Pianeta di Miller', 'Orbita sulla cuspide (1h = 7 anni)'], ['Effetto Lense-Thirring', 'Trascinamento spaziotempo'],
+          ['Lensing Gravitazionale', 'Doppio arco superiore/inferiore'], ['Spettro', 'Corpo Nero Bronzo-Platino']
+        ]
+      },
+      {
+        id: 'nasa_sim', pal: 1, mass: 0.96, diskScale: 0.98, miller: false, spin: 0.85, tilt: 4.0, roll: -16.0, name: 'Simulazione NASA (Disco Relativistico)',
+        subIt: 'Modello Astrofisico · Beaming Doppler',
+        descIt: 'Visualizzazione scientifica NASA del disco di accrescimento: il lato in avvicinamento appare più luminoso per effetto Doppler relativistico, mentre l’arco inferiore mostra la parte nascosta del disco.',
+        rows: [
+          ['Beaming Doppler', 'Asimmetria sinistra/destra'], ['Anello Fotonico', '1,5 Rs (2,6 Rs apparente)'],
+          ['Rotazione Disco', 'Kepleriana differenziale'], ['Arco Superiore', 'Immagine primaria lato opposto'],
+          ['Arco Inferiore', 'Immagine secondaria rovesciata'], ['Temperatura Plasma', '10⁶ – 10⁹ Kelvin']
+        ]
+      },
+      {
+        id: 'sgra', pal: 1, mass: 0.68, diskScale: 0.82, miller: false, spin: 0.84, tilt: 4.0, roll: -16.0, name: 'Sagittarius A* (Via Lattea)',
+        subIt: 'Supermassiccio · 4,15 × 10⁶ M☉ · Compatto',
+        descIt: 'Buco nero supermassiccio al centro della nostra galassia (26.670 a.l.), fotografato dall’Event Horizon Telescope nel 2022. In proporzione ai giganti extragalattici ha un orizzonte e un disco più compatti.',
+        rows: [
+          ['Massa / Mass', '4,154 × 10⁶ M☉'], ['Raggio Schwarzschild (Rs)', '12,27M km (0,082 UA)'],
+          ['Sfera Fotonica (1,5 Rs)', '18,40M km'], ['Ombra Apparente', '~51,8 μas (63,7M km)'],
+          ['Distanza / Distance', '26.670 a.l. (8,18 kpc)'], ['Spin Kerr (a*)', '0,70 – 0,90']
+        ]
+      },
+      {
+        id: 'm87', pal: 1, mass: 1.16, diskScale: 1.12, miller: false, spin: 0.90, tilt: 4.0, roll: -16.0, name: 'Messier 87* (Powehi)',
+        subIt: 'Supermassiccio Gigante · 6,5 × 10⁹ M☉',
+        descIt: 'Il primo buco nero mai fotografato direttamente nella storia (EHT 2019), 1.500 volte più massiccio di Sagittarius A*, con un disco di accrescimento esteso e plasma ambrato-arancio.',
+        rows: [
+          ['Massa / Mass', '6,5 × 10⁹ M☉'], ['Raggio Schwarzschild (Rs)', '19,2 Mld km (128 UA)'],
+          ['Sfera Fotonica (1,5 Rs)', '28,8 Mld km'], ['Ombra Apparente', '~42 μas (100 Mld km)'],
+          ['Distanza / Distance', '53,5 Milioni a.l.'], ['Spin Kerr (a*)', '~0,90 (Alta rotazione)']
+        ]
+      },
+      {
+        id: 'cygx1', pal: 2, mass: 0.42, diskScale: 0.72, miller: false, spin: 0.9985, tilt: 4.0, roll: -16.0, name: 'Cygnus X-1 (Sorgente X)',
+        subIt: 'Buco Nero Stellare · 21,2 M☉ · Raggi X Blu',
+        descIt: 'Il primo buco nero confermato astronomicamente (1971): essendo di massa stellare (21,2 M☉) è molto piccolo in proporzione ai supermassicci e strappa gas dalla stella HDE 226868 emettendo intensi raggi X blu-azzurri.',
+        rows: [
+          ['Massa / Mass', '21,2 M☉ (Stellare)'], ['Raggio Schwarzschild (Rs)', '62,6 km'],
+          ['Temperatura Disco', '~10⁷ K (Raggi X duri)'], ['Periodo Orbitale', '5,6 giorni con HDE 226868'],
+          ['Distanza / Distance', '7.200 a.l. (Cigno)'], ['Spin Kerr (a*)', '> 0,9985 (Estremo)']
+        ]
+      },
+      {
+        id: 'ton618', pal: 3, mass: 1.42, diskScale: 1.28, miller: false, spin: 0.95, tilt: 4.0, roll: -16.0, name: 'TON 618 (Ultramassiccio)',
+        subIt: 'Quasar Iperluminoso · 40,7 × 10⁹ M☉',
+        descIt: 'Uno dei buchi neri più colossali conosciuti nell’Universo (oltre 40 miliardi di Soli): occupa quasi l’intero campo visivo con un disco sterminato (> 1 anno luce) dal nucleo bianco-azzurro UV e corona dorata-cremisi.',
+        rows: [
+          ['Massa / Mass', '40,7 × 10⁹ M☉'], ['Raggio Schwarzschild (Rs)', '120 Mld km (800 UA)'],
+          ['Luminosità Quasar', '1,4 × 10¹⁴ L☉ (Mag -30,7)'], ['Diametro Disco', '> 1 anno luce'],
+          ['Distanza / Distance', '10,4 Mld a.l. (z = 2,219)'], ['Categoria', 'Ultramassive Black Hole']
+        ]
+      }
+    ];
+// ==================== [BLOCCO BH-03B] UI EGASTRO, PULSANTI STELLA/OCCHIO/CHIUDI & SCHEDA INFO ====================
+    let curIdx = 0;
+    const wrap = document.createElement('div');
+    wrap.id = 'egastro-bh-3d-modal';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#020308;touch-action:none;';
+
+    const can = document.createElement('canvas');
+    can.style.cssText = 'width:100%;height:100%;display:block;';
+    wrap.appendChild(can);
+
+    const bhToast = document.createElement('div');
+    bhToast.id = 'bh-hud-toast';
+    bhToast.style.cssText = 'position:fixed;top:62px;left:50%;transform:translateX(-50%) scale(0.94);z-index:8;pointer-events:none;text-align:center;width:min(94vw,640px);opacity:0;transition:opacity 0.35s ease,transform 0.38s cubic-bezier(0.22,1,0.36,1);';
+    wrap.appendChild(bhToast);
+
+    let bhToastTimer = null;
+    function showBhToast(titleTxt, subTxt, accentCol) {
+      if (BH_STATE.pureUniverse || BH_STATE.cinemaMode) return;
+      const col = accentCol || '#f3e5ab';
+      const cleanTitle = String(titleTxt || '').replace(/^[^\w\dÀ-ÿ]+/u, '').trim();
+      const subHtml = subTxt
+        ? `<div style="margin-top:5px;font-family:Orbitron,sans-serif;font-size:10px;font-weight:700;letter-spacing:1.3px;color:#e2e8f0;text-shadow:0 0 8px rgba(0,0,0,0.98),0 2px 5px rgba(0,0,0,0.98);">${subTxt}</div>`
+        : '';
+      bhToast.innerHTML = `<div style="font-family:Orbitron,sans-serif;font-size:14.5px;font-weight:900;letter-spacing:3.4px;text-transform:uppercase;color:#ffffff;text-shadow:0 0 10px ${col}, 0 0 22px ${col}, 0 2px 5px rgba(0,0,0,0.98);">${cleanTitle}</div>${subHtml}`;
+      bhToast.style.opacity = '1';
+      bhToast.style.transform = 'translateX(-50%) scale(1)';
+      if (bhToastTimer) clearTimeout(bhToastTimer);
+      bhToastTimer = setTimeout(() => {
+        bhToast.style.opacity = '0';
+        bhToast.style.transform = 'translateX(-50%) scale(0.96)';
+      }, 3400);
+    }
+
+    const roundBtnBase = 'width:32px;height:32px;min-width:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;flex:0 0 32px;';
+    const styleStarBtn = 'border:1.5px solid rgba(212,175,55,0.85);background:radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96));color:#f3e5ab;box-shadow:0 0 12px rgba(212,175,55,0.35);';
+    const styleEyeBtn  = 'border:1.5px solid rgba(56,189,248,0.85);background:radial-gradient(circle at 30% 25%,rgba(14,116,144,0.85),rgba(5,9,20,0.96));color:#7dd3fc;box-shadow:0 0 12px rgba(56,189,248,0.35);';
+    const styleClsBtn  = 'border:1.5px solid rgba(248,113,113,0.85);background:radial-gradient(circle at 30% 25%,rgba(153,27,27,0.85),rgba(5,9,20,0.96));color:#fca5a5;box-shadow:0 0 12px rgba(248,113,113,0.35);';
+
+    const svgStar = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>`;
+    const svgEye  = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+    const svgCls  = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>`;
+
+    const topBar = document.createElement('div');
+    topBar.id = 'bhTopBar';
+    topBar.style.cssText = 'position:fixed;top:12px;left:12px;right:12px;z-index:4;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;pointer-events:none;';
+    topBar.innerHTML = `
+      <div id="bhSelectWrap" style="display:flex;flex-direction:column;gap:4px;pointer-events:auto;max-width:calc(100vw - 235px);">
+        <select id="bhTypeSelect" style="width:100%;padding:7px 9px;border-radius:11px;border:1px solid rgba(212,175,55,0.65);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:10px;font-weight:800;cursor:pointer;outline:none;box-shadow:0 4px 16px rgba(0,0,0,0.5);">
+          ${BH_CATALOG.map((b, i) => `<option value="${i}" style="background:#050914;color:#f8fafc;">⚫ ${b.name}</option>`).join('')}
+        </select>
+        <div id="bhSubBadge" style="font-family:Orbitron,sans-serif;font-size:8.5px;font-weight:700;color:#7dd3fc;padding:2px 6px;border-radius:6px;background:rgba(5,9,20,0.65);backdrop-filter:blur(6px);width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;pointer-events:auto;flex-shrink:0;">
+        <button id="bhProfileBtn" type="button" title="Vista di profilo (0°)" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(56,189,248,0.55);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#7dd3fc;font-family:Orbitron,sans-serif;font-size:9.5px;font-weight:800;cursor:pointer;">👁️ Profilo</button>
+        <button id="bhResetViewBtn" type="button" title="Ripristina inquadratura" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(212,175,55,0.55);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:9.5px;font-weight:800;cursor:pointer;">⊕ Reset</button>
+        <button id="bhInfoOpenBtn" type="button" title="Scheda scientifica" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(56,189,248,0.75);background:rgba(14,116,144,0.35);backdrop-filter:blur(10px);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:9.5px;font-weight:800;cursor:pointer;">ℹ️ Info</button>
+        <button id="bhPureBtn" type="button" title="Nascondi scritte e badge" style="${roundBtnBase}${styleStarBtn}">${svgStar}</button>
+        <button id="bhEyeBtn" type="button" title="Nascondi tutto l'HUD" style="${roundBtnBase}${styleEyeBtn}">${svgEye}</button>
+        <button id="bhCloseModalBtn" type="button" title="Torna al Sistema Solare 3D" style="${roundBtnBase}${styleClsBtn}">${svgCls}</button>
+      </div>
+    `;
+    wrap.appendChild(topBar);
+    const topRight = topBar;
+
+    const restoreEyeBtn = document.createElement('button');
+    restoreEyeBtn.id = 'bhRestoreEyeBtn';
+    restoreEyeBtn.type = 'button';
+    restoreEyeBtn.title = 'Mostra HUD';
+    restoreEyeBtn.style.cssText = `display:none;position:fixed;top:12px;right:12px;z-index:20;${roundBtnBase}${styleEyeBtn}`;
+    restoreEyeBtn.innerHTML = svgEye;
+    wrap.appendChild(restoreEyeBtn);
+
+    const infoCard = document.createElement('div');
+    infoCard.style.cssText = 'display:none;position:fixed;inset:0;z-index:10;background:rgba(2,5,12,0.78);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;';
+    wrap.appendChild(infoCard);
+
+    function renderInfoModal() {
+      const item = BH_CATALOG[curIdx];
+      const palNames = ['Bronzo-Platino', 'Ambra EHT / NASA', 'Raggi X Blu', 'Quasar UV/IR'];
+      infoCard.innerHTML = `<div style="width:min(92vw,440px);max-height:82vh;overflow-y:auto;background:rgba(5,9,20,0.96);border:1.5px solid rgba(212,175,55,0.65);border-radius:16px;padding:15px;color:#f8fafc;box-shadow:0 12px 36px rgba(0,0,0,0.75);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div><div style="font-family:Orbitron,sans-serif;font-size:14px;font-weight:900;color:#f3e5ab;">⚫ ${item.name}</div><div style="font-size:11px;color:#38bdf8;font-weight:700;">${item.subIt}</div></div>
+          <button id="bhCloseInfoBtn" type="button" style="width:28px;height:28px;border-radius:50%;border:1.5px solid #f87171;background:rgba(153,27,27,0.75);color:#fca5a5;font-weight:900;cursor:pointer;">✕</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-size:10px;font-weight:700;">
+          <span style="padding:3px 7px;border-radius:6px;background:rgba(212,175,55,0.16);border:1px solid rgba(212,175,55,0.4);color:#f3e5ab;">Scala: ${item.mass.toFixed(2)}×</span>
+          <span style="padding:3px 7px;border-radius:6px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;">Spin a*: ${item.spin}</span>
+          <span style="padding:3px 7px;border-radius:6px;background:rgba(244,114,182,0.16);border:1px solid rgba(244,114,182,0.4);color:#f9a8d4;">Spettro: ${palNames[item.pal] || 'Relativistico'}</span>
+        </div>
+        <div style="font-size:12px;line-height:1.45;color:#e2e8f0;padding:9px 10px;background:rgba(56,189,248,0.09);border-left:3px solid #38bdf8;border-radius:8px;margin-bottom:9px;">${item.descIt}</div>
+        <div style="display:flex;flex-direction:column;gap:4px;font-size:11.5px;">${item.rows.map(r => `<div style="display:flex;justify-content:space-between;padding:5px 8px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.2);border-radius:7px;"><span style="color:#cbd5e1;">${r[0]}</span><span style="font-family:Orbitron,sans-serif;font-size:10.5px;color:#f3e5ab;font-weight:700;">${r[1]}</span></div>`).join('')}</div>
+      </div>`;
+      infoCard.querySelector('#bhCloseInfoBtn').onclick = () => { infoCard.style.display = 'none'; };
+    }
+    renderInfoModal();
+    topRight.querySelector('#bhInfoOpenBtn').onclick = () => { renderInfoModal(); infoCard.style.display = 'flex'; };
+    infoCard.onclick = e => { if (e.target === infoCard) infoCard.style.display = 'none'; };
+
+// ==================== [BLOCCO BH-04] CURSORI MASSA/ROTAZIONE & SETUP WEBGL + TEXTURE ENCELADO ====================
+    const hud = document.createElement('div');
+    hud.id = 'bhBottomHud';
+    hud.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2;width:min(calc(100vw - 24px),470px);padding:8px 12px;border-radius:14px;background:rgba(5,9,20,0.86);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,0.42);display:flex;flex-direction:column;gap:6px;';
+    hud.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <div id="bhPalBtns" style="display:flex;gap:4px;">
+          <button type="button" data-pal="0" style="padding:4px 8px;border-radius:7px;border:1px solid #f3e5ab;background:rgba(212,175,55,0.3);color:#f3e5ab;font-size:10px;font-weight:800;cursor:pointer;">Gargantua</button>
+          <button type="button" data-pal="1" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#fdba74;font-size:10px;font-weight:800;cursor:pointer;">NASA</button>
+          <button type="button" data-pal="2" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#7dd3fc;font-size:10px;font-weight:700;cursor:pointer;">Quasar</button>
+          <button type="button" data-pal="3" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#f9a8d4;font-size:10px;font-weight:700;cursor:pointer;">IR</button>
+        </div>
+        <div id="bhSpdBtns" style="display:flex;gap:4px;">
+          <button type="button" data-spd="0" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:10px;font-weight:800;cursor:pointer;">⏸</button>
+          <button type="button" data-spd="1" style="padding:4px 8px;border-radius:7px;border:1px solid #38bdf8;background:rgba(56,189,248,0.28);color:#fff;font-size:10px;font-weight:800;cursor:pointer;">1×</button>
+          <button type="button" data-spd="2.5" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:10px;font-weight:800;cursor:pointer;">2.5×</button>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;">
+        <label style="display:flex;flex-direction:column;gap:2px;font-size:10px;color:#f3e5ab;">
+          <span style="display:flex;justify-content:space-between;"><span>Massa (Rs)</span><span id="bhMassVal">1.00×</span></span>
+          <input id="bhMassSlider" type="range" min="0.35" max="1.45" step="0.01" value="1.00" style="width:100%;accent-color:#d4af37;cursor:pointer;">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:2px;font-size:10px;color:#7dd3fc;">
+          <span style="display:flex;justify-content:space-between;"><span>Rotazione (a*)</span><span id="bhSpinVal">0.998</span></span>
+          <input id="bhSpinSlider" type="range" min="0.00" max="0.998" step="0.002" value="0.998" style="width:100%;accent-color:#38bdf8;cursor:pointer;">
+        </label>
+      </div>
+      <div style="font-size:10px;color:#94a3b8;text-align:center;">☝️ Trascina per inclinare · Rotella/Pinch per Zoom</div>
+    `;
+    wrap.appendChild(hud);
+    document.body.appendChild(wrap);
+
+    const gl = can.getContext('webgl', { antialias: false, alpha: false });
+    if (!gl) { alert('WebGL non disponibile'); return; }
+
+    const mkSh = (t, s) => {
+      const sh = gl.createShader(t);
+      gl.shaderSource(sh, s);
+      gl.compileShader(sh);
+      return sh;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, mkSh(gl.VERTEX_SHADER, VS_BH));
+    gl.attachShader(prog, mkSh(gl.FRAGMENT_SHADER, FS_BH));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const uPaletteLoc = gl.getUniformLocation(prog, 'uPalette');
+    const uSpinLoc = gl.getUniformLocation(prog, 'uSpin');
+    const uMassLoc = gl.getUniformLocation(prog, 'uMass');
+    const uDiskScaleLoc = gl.getUniformLocation(prog, 'uDiskScale');
+    const uShowMillerLoc = gl.getUniformLocation(prog, 'uShowMiller');
+    const uHasMillerTexLoc = gl.getUniformLocation(prog, 'uHasMillerTex');
+    const uMillerTexLoc = gl.getUniformLocation(prog, 'uMillerTex');
+
+    let hasMillerTex = 0.0;
+    const millerTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, millerTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([180, 210, 235, 255]));
+    const encImg = new Image();
+    encImg.onload = () => {
+      if (encImg.naturalWidth > 0) {
+        gl.bindTexture(gl.TEXTURE_2D, millerTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, encImg);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        hasMillerTex = 1.0;
+      }
+    };
+    encImg.onerror = () => {
+      if (!encImg.dataset.triedPng) { encImg.dataset.triedPng = '1'; encImg.src = 'assets/tex_enceladus.png'; }
+    };
+    encImg.src = 'assets/tex_enceladus.jpg';
+
+    let tiltDeg = BH_CATALOG[0].tilt, rollDeg = BH_CATALOG[0].roll, speedMult = 1.0, zoomMult = 1.06;
+    let spinVal = BH_CATALOG[0].spin, massVal = BH_CATALOG[0].mass;
+    let diskScaleVal = BH_CATALOG[0].diskScale || 1.0, showMillerVal = BH_CATALOG[0].miller ? 1.0 : 0.0;
+
+    const massSlider = hud.querySelector('#bhMassSlider'), spinSlider = hud.querySelector('#bhSpinSlider');
+    const massValEl = hud.querySelector('#bhMassVal'), spinValEl = hud.querySelector('#bhSpinVal');
+
+    const syncSliders = () => {
+      massSlider.value = massVal; spinSlider.value = spinVal;
+      massValEl.textContent = massVal.toFixed(2) + '×'; spinValEl.textContent = spinVal.toFixed(3);
+      gl.useProgram(prog);
+      if (uMassLoc) gl.uniform1f(uMassLoc, massVal);
+      if (uSpinLoc) gl.uniform1f(uSpinLoc, spinVal);
+    };
+    massSlider.oninput = () => { massVal = parseFloat(massSlider.value) || 1.0; syncSliders(); };
+    spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
+
+// ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
+    const applyPaletteUI = (palVal) => {
+      gl.useProgram(prog);
+      if (uPaletteLoc) gl.uniform1f(uPaletteLoc, palVal);
+      hud.querySelectorAll('#bhPalBtns button').forEach(x => {
+        const act = Math.abs(parseFloat(x.getAttribute('data-pal')) - palVal) < 0.1;
+        x.style.background = act ? 'rgba(212,175,55,0.32)' : 'rgba(15,23,42,0.7)';
+        x.style.borderColor = act ? '#f3e5ab' : 'rgba(148,163,184,0.35)';
+      });
+    };
+
+    const selectBlackHoleType = (idx) => {
+      curIdx = idx;
+      const item = BH_CATALOG[curIdx];
+      document.getElementById('bhSubBadge').textContent = item.subIt;
+      tiltDeg = item.tilt; rollDeg = item.roll; spinVal = item.spin; massVal = item.mass;
+      diskScaleVal = item.diskScale || 1.0;
+      showMillerVal = item.miller ? 1.0 : 0.0;
+      syncSliders(); applyPaletteUI(item.pal);
+      const toastCols = ['#f3e5ab', '#fb923c', '#38bdf8', '#f472b6'];
+      showBhToast(item.name, item.subIt, toastCols[item.pal] || '#f3e5ab');
+    };
+    selectBlackHoleType(0);
+
+    document.getElementById('bhTypeSelect').onchange = (e) => selectBlackHoleType(parseInt(e.target.value, 10) || 0);
+    hud.querySelectorAll('#bhPalBtns button').forEach(b => { b.onclick = () => applyPaletteUI(parseFloat(b.getAttribute('data-pal')) || 0.0); });
+
+    topRight.querySelector('#bhProfileBtn').onclick = () => { tiltDeg = 0.0; rollDeg = 0.0; };
+    topRight.querySelector('#bhResetViewBtn').onclick = () => {
+      const item = BH_CATALOG[curIdx];
+      tiltDeg = item.tilt; rollDeg = item.roll; zoomMult = 1.06;
+    };
+
+    // Tasto ✨ Stella: nasconde scritte/badge/titoli lasciando i comandi essenziali
+    const pureBtn = topRight.querySelector('#bhPureBtn');
+    pureBtn.onclick = () => {
+      BH_STATE.pureUniverse = !BH_STATE.pureUniverse;
+      const on = BH_STATE.pureUniverse;
+      document.getElementById('bhSubBadge').style.display = on ? 'none' : 'block';
+      bhToast.style.opacity = '0';
+      hud.style.opacity = on ? '0' : '1';
+      hud.style.pointerEvents = on ? 'none' : 'auto';
+      pureBtn.style.borderColor = on ? '#fef08a' : 'rgba(212,175,55,0.85)';
+      pureBtn.style.background = on
+        ? 'radial-gradient(circle at 30% 25%,rgba(180,83,9,0.92),rgba(5,9,20,0.96))'
+        : 'radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96))';
+    };
+
+    // Tasto 👁️ Occhio: nasconde completamente tutta la UI lasciando solo il buco nero a schermo intero
+    const toggleBhCinema = () => {
+      BH_STATE.cinemaMode = !BH_STATE.cinemaMode;
+      const hideAll = BH_STATE.cinemaMode;
+      topBar.style.display = hideAll ? 'none' : 'flex';
+      hud.style.display = hideAll ? 'none' : 'flex';
+      bhToast.style.opacity = '0';
+      restoreEyeBtn.style.display = hideAll ? 'flex' : 'none';
+    };
+    topRight.querySelector('#bhEyeBtn').onclick = toggleBhCinema;
+    restoreEyeBtn.onclick = toggleBhCinema;
+
+    // Tasto ✕ Chiudi: torna al Sistema Solare 3D
+    topRight.querySelector('#bhCloseModalBtn').onclick = () => window.closeBlackHole3D();
+
+    hud.querySelectorAll('#bhSpdBtns button').forEach(b => {
+      b.onclick = () => {
+        const v = parseFloat(b.getAttribute('data-spd'));
+        speedMult = Number.isFinite(v) ? v : 1.0;
+        hud.querySelectorAll('#bhSpdBtns button').forEach(x => {
+          const act = x === b;
+          x.style.background = act ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.7)';
+          x.style.borderColor = act ? '#38bdf8' : 'rgba(148,163,184,0.35)';
+        });
+      };
+    });
+
+    let lastX = 0, lastY = 0, dragging = false, pinchStart = 0;
+    can.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      tiltDeg = Math.max(-75, Math.min(75, tiltDeg + (e.clientY - lastY) * 0.25));
+      rollDeg = Math.max(-85, Math.min(85, rollDeg + (e.clientX - lastX) * 0.25));
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    can.addEventListener('wheel', e => { e.preventDefault(); zoomMult = Math.max(0.55, Math.min(2.6, zoomMult * (e.deltaY > 0 ? 0.92 : 1.08))); }, { passive: false });
+    can.addEventListener('touchstart', e => { if (e.touches.length === 2) { dragging = false; pinchStart = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); } }, { passive: true });
+    can.addEventListener('touchmove', e => { if (e.touches.length === 2 && pinchStart > 10) { const cur = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); zoomMult = Math.max(0.55, Math.min(2.6, zoomMult * (cur / pinchStart))); pinchStart = cur; } }, { passive: true });
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(prog, 'aPos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const uTime = gl.getUniformLocation(prog, 'uTime'), uTilt = gl.getUniformLocation(prog, 'uTilt');
+    const uRoll = gl.getUniformLocation(prog, 'uRoll'), uZoom = gl.getUniformLocation(prog, 'uZoom'), uAspect = gl.getUniformLocation(prog, 'uAspect');
+
+    let simT = 0, lastTs = performance.now(), lastDrawTs = 0;
+    function tick(now) {
+      if (!BH_STATE.active) { BH_STATE.rafId = null; return; }
+      BH_STATE.rafId = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, Math.max(0, (now - lastTs) * 0.001));
+      lastTs = now; simT += dt * speedMult;
+      if (now - lastDrawTs < 15.6) return;
+      lastDrawTs = now;
+
+      const dpr = Math.min(window.innerWidth, window.innerHeight) < 768 ? 0.72 : 0.90;
+      const cw = Math.max(100, Math.round(window.innerWidth * dpr)), ch = Math.max(100, Math.round(window.innerHeight * dpr));
+      if (can.width !== cw || can.height !== ch) { can.width = cw; can.height = ch; }
+      gl.viewport(0, 0, cw, ch);
+      gl.useProgram(prog);
+      gl.uniform1f(uTime, simT);
+      gl.uniform1f(uTilt, tiltDeg * Math.PI / 180);
+      gl.uniform1f(uRoll, rollDeg * Math.PI / 180);
+      gl.uniform1f(uZoom, zoomMult);
+      gl.uniform1f(uAspect, cw / Math.max(1, ch));
+      if (uMassLoc) gl.uniform1f(uMassLoc, massVal);
+      if (uSpinLoc) gl.uniform1f(uSpinLoc, spinVal);
+      if (uDiskScaleLoc) gl.uniform1f(uDiskScaleLoc, diskScaleVal);
+      if (uShowMillerLoc) gl.uniform1f(uShowMillerLoc, showMillerVal);
+      if (uHasMillerTexLoc) gl.uniform1f(uHasMillerTexLoc, hasMillerTex);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, millerTex);
+      if (uMillerTexLoc) gl.uniform1i(uMillerTexLoc, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    wrap._startLoop = () => {
+      lastTs = performance.now();
+      if (!BH_STATE.rafId) BH_STATE.rafId = requestAnimationFrame(tick);
+    };
+
+    BH_STATE.active = true;
+    wrap._startLoop();
+  };
+
+  // ==================== INIEZIONE AUTOMATICA TASTO NEL MENU "OGGETTI CELESTI" DI SOLAR 3D ====================
+  function injectBlackHoleButtonInSolar3D() {
+    const list = document.getElementById('s3dBodyDropdownList');
+    if (!list || document.getElementById('s3dOpenBlackHoleBtn')) return;
+    const isEnLang = (document.documentElement.lang || '').toLowerCase().startsWith('en');
+    const btn = document.createElement('button');
+    btn.id = 's3dOpenBlackHoleBtn';
+    btn.type = 'button';
+    btn.style.cssText = 'display:flex;align-items:center;justify-content:space-between;width:calc(100% - 10px);margin-left:10px;padding:6.5px 8px;border-radius:8px;border:1px solid rgba(251,146,60,0.68);background:linear-gradient(135deg,rgba(180,83,9,0.28),rgba(5,9,20,0.82));color:#fed7aa;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;text-align:left;margin-bottom:2px;';
+    btn.innerHTML = `<span>⚫ ${isEnLang ? 'Black Holes 3D (Gargantua / EHT)' : 'Buchi Neri 3D (Gargantua / EHT)'}</span><span style="font-size:7.5px;color:#fdba74;">3D</span>`;
+    btn.onclick = () => { if (typeof window.openBlackHole3D === 'function') window.openBlackHole3D(); };
+
+    const galBtn = document.getElementById('s3dSelectGalacticBtn');
+    if (galBtn && galBtn.nextSibling) list.insertBefore(btn, galBtn.nextSibling);
+    else list.insertBefore(btn, list.firstChild);
+  }
+
+  setInterval(injectBlackHoleButtonInSolar3D, 350);
+
+  // Avvio automatico quando aperto come file index standalone in Chrome
+  function bootStandaloneBlackHole() {
+    if (!document.getElementById('s3dBodyDropdownList') && typeof window.openBlackHole3D === 'function') {
+      window.openBlackHole3D();
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootStandaloneBlackHole);
+  } else {
+    bootStandaloneBlackHole();
+  }
+})();
+</script>
+</body>
+</html>
+
