@@ -258,27 +258,34 @@ precision highp float;
           }
 
           if (uShowJet > 0.5) {
+            float borderStart = smoothstep(rs * 2.50, rs * 2.74, length(L));
             float absY = abs(hit.y);
-            float jetMinY = rs * 1.25;
+            float jetMinY = rs * 1.95;
             float jetMaxY = rs * 16.5;
-            if (absY > jetMinY && absY < jetMaxY) {
+            if (borderStart > 0.001 && absY > jetMinY && absY < jetMaxY) {
               float hNorm = (absY - jetMinY) / max(0.1, rs);
-              float jetRad = rs * (0.20 + 0.13 * pow(hNorm, 0.72));
-              if (rXZ < jetRad * 2.4) {
-                float radialJet = exp(-pow(rXZ / max(0.02, jetRad), 2.0));
-                float coreJet = exp(-pow(rXZ / max(0.01, jetRad * 0.38), 2.0));
-                float jetSpeed = uTime * (3.8 + 2.6 * uSpin);
-                float flowY = hNorm * 1.85 - jetSpeed;
-                float helixAng = hNorm * 2.4 - jetSpeed * 0.65;
-                vec2 helixDir = vec2(cos(helixAng), sin(helixAng));
-                float jetNoise = fastNoise3(vec3(hit.xz / max(0.05, jetRad) * 1.4 + helixDir * 0.8, flowY));
-                float jetKnots = fastNoise3(vec3(hit.xz / max(0.05, jetRad) * 2.6, flowY * 1.75));
-                float pulse = 0.55 + 0.45 * sin(flowY * 2.2 + jetNoise * 3.0);
-                float baseFade = smoothstep(0.0, 0.65, hNorm) * (1.0 - smoothstep(10.5, 15.2, hNorm));
+              float jetRad = rs * (0.19 + 0.12 * pow(hNorm, 0.72));
+              float jetSpeed = uTime * (3.6 + 2.5 * uSpin);
+              float helixAngle = hNorm * (1.45 + 0.95 * uSpin) - jetSpeed * 0.72;
+              float spiralAmp = rs * (0.035 + 0.115 * smoothstep(0.0, 9.5, hNorm));
+              vec2 helixOffset = vec2(cos(helixAngle), sin(helixAngle)) * spiralAmp;
+              vec2 jetRelXZ = hit.xz - helixOffset;
+              float rJet = length(jetRelXZ);
+              if (rJet < jetRad * 2.4) {
+                float radialJet = exp(-pow(rJet / max(0.02, jetRad), 2.0));
+                float coreJet = exp(-pow(rJet / max(0.01, jetRad * 0.36), 2.0));
+                float flowY = hNorm * 1.75 - jetSpeed;
+                float ch = cos(helixAngle * 1.5), sh = sin(helixAngle * 1.5);
+                vec2 rotJet = vec2(jetRelXZ.x * ch - jetRelXZ.y * sh, jetRelXZ.x * sh + jetRelXZ.y * ch) / max(0.04, jetRad);
+                float jetNoise = fastNoise3(vec3(rotJet * 1.35, flowY));
+                float jetKnots = fastNoise3(vec3(rotJet * 2.45, flowY * 1.65));
+                float spiralStrand = 0.5 + 0.5 * sin(atan(rotJet.y, rotJet.x) * 2.0 + hNorm * 2.1 - jetSpeed * 1.15);
+                float pulse = 0.52 + 0.48 * sin(flowY * 2.0 + jetNoise * 2.8);
+                float baseFade = smoothstep(0.0, 0.55, hNorm) * (1.0 - smoothstep(10.5, 15.2, hNorm));
                 float jetStep = clamp(length(seg) / max(0.25, rs), 0.08, 0.65);
-                float jetDens = radialJet * baseFade * (0.48 + 0.68 * jetNoise * pulse + 0.35 * jetKnots) * jetStep * 0.62;
+                float jetDens = radialJet * baseFade * borderStart * (0.42 + 0.58 * jetNoise * pulse + 0.34 * jetKnots * spiralStrand) * jetStep * 0.64;
                 vec3 sheathCol = mix(vec3(0.22, 0.55, 1.0), vec3(0.68, 0.42, 1.0), clamp(hNorm * 0.08, 0.0, 0.65));
-                vec3 jetCol = mix(sheathCol, vec3(1.0, 0.99, 1.0), clamp(coreJet * 0.88 + jetKnots * 0.25, 0.0, 1.0)) * (1.35 + 0.95 * coreJet);
+                vec3 jetCol = mix(sheathCol, vec3(1.0, 0.99, 1.0), clamp(coreJet * 0.85 + spiralStrand * 0.25, 0.0, 1.0)) * (1.35 + 0.95 * coreJet);
                 accCol += transmittance * jetCol * jetDens;
                 transmittance *= (1.0 - clamp(jetDens * 0.42, 0.0, 0.55));
                 if (transmittance < 0.01) break;
