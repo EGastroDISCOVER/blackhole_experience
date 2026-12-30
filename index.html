@@ -977,6 +977,12 @@ precision highp float;
     if (injectTimer) { clearInterval(injectTimer); injectTimer = null; }
   }
 
+  document.addEventListener('click', (e) => {
+    if (e.target && (e.target.id === 's3d-left-toggle' || e.target.closest('#s3d-left-toggle'))) {
+      requestAnimationFrame(injectBlackHoleButtonInSolar3D);
+    }
+  });
+
   // Avvio automatico quando aperto come file index standalone in Chrome
   function bootStandaloneBlackHole() {
     if (!document.getElementById('s3dBodyDropdownList') && typeof window.openBlackHole3D === 'function') {
