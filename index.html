@@ -143,7 +143,7 @@ precision highp float;
         vec3 rd = normalize(fwd * (1.55 * fovAspect) + rotUv.x * right + rotUv.y * up);
 
         float rs = 0.94 * max(0.2, uMass);
-        float rInner = rs * 2.28;
+        float rInner = rs * 1.56;
         float rOuter = rs * 10.6 * max(0.65, uDiskScale);
 
         float millerOrbitR = rs * 5.85;
@@ -195,6 +195,7 @@ precision highp float;
           float rXZ = length(hit.xz);
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
+
 // ==================== [BLOCCO BH-02B — PARTE 2 DI 5: PIANETA DI MILLER IN PRIMO PIANO] ====================
           if (uShowMiller > 0.5 && !hitMiller) {
             vec3 mRel = pos - millerPos;
@@ -261,78 +262,88 @@ precision highp float;
           }
 // ==================== [BLOCCO BH-02B — PARTE 3 DI 5: DISCO — TURBOLENZA & POLVERI FRATTALI] ====================
           if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
-            float radialFade = smoothstep(0.0, 0.055, radialU) * (1.0 - smoothstep(0.38, 1.0, radialU));
+            float radialFade = smoothstep(0.0, 0.045, radialU) * (1.0 - smoothstep(0.42, 1.0, radialU));
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
             float tightRings = (48.0 / rNorm) - (20.0 * logR);
 
             vec2 dirXZ = hit.xz / max(0.001, rXZ);
-            float swirlAng = logR * 1.15 - uTime * (0.85 + 0.45 * uSpin);
+            float keplerOmega = (0.85 + 0.45 * uSpin) * pow(max(0.35, rNorm), -0.45);
+            float swirlAng = logR * 1.25 - uTime * keplerOmega;
             float cs = cos(swirlAng), sn = sin(swirlAng);
             vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
             vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
 
             // Domain Warping frattale multi-scala per polveri e filamenti estremamente articolati
             float turbMacro = fastNoise3(vec3(orb * 1.65, tightRings * 0.16 + hit.y * 2.1));
-            vec2 warpedOrb = orb + vec2(turbMacro - 0.5, fastNoise3(vec3(orb.yx * 2.1, logR * 2.4)) - 0.5) * 0.46;
+            vec2 warpedOrb = orb + vec2(turbMacro - 0.5, fastNoise3(vec3(orb.yx * 2.2, logR * 2.6)) - 0.5) * 0.52;
 
             float dustGrain = fastNoise3(vec3(warpedOrb * 2.45, tightRings * 0.24 + hit.y * 2.8));
-            float dustFine = fastNoise3(vec3(orb2 * 6.4, tightRings * 0.68 - hit.y * 7.8));
-            float dustClump = fastNoise3(vec3(warpedOrb * 8.2, tightRings * 0.88 + hit.y * 10.2));
+            float dustFine = fastNoise3(vec3(orb2 * 6.8, tightRings * 0.72 - hit.y * 8.0));
+            float dustClump = fastNoise3(vec3(warpedOrb * 8.6, tightRings * 0.92 + hit.y * 10.5));
 
-            // Micro-polveri granulari ad alta frequenza ammassate a zone (nebulose oscure)
-            float microGranule1 = fastNoise3(vec3(warpedOrb * 17.5, tightRings * 1.65 + hit.y * 20.0));
-            float microGranule2 = fastNoise3(vec3(orb2 * 29.0, tightRings * 2.55 - hit.y * 32.0));
-            float nebulaCluster = smoothstep(0.32, 0.74, (1.0 - dustGrain) * 0.54 + (1.0 - dustClump) * 0.46);
+            // Micro-polveri granulari ad alta frequenza ammassate a zone + grumi sottili sul bordo
+            float microGranule1 = fastNoise3(vec3(warpedOrb * 18.5, tightRings * 1.75 + hit.y * 21.0));
+            float microGranule2 = fastNoise3(vec3(orb2 * 31.0, tightRings * 2.65 - hit.y * 33.0));
+            float nebulaCluster = smoothstep(0.30, 0.74, (1.0 - dustGrain) * 0.52 + (1.0 - dustClump) * 0.48);
             float microDustTex = (1.0 - microGranule1) * 0.56 + (1.0 - microGranule2) * 0.44;
-            float granularNebula = smoothstep(0.22, 0.78, microDustTex) * nebulaCluster;
+            float granularNebula = smoothstep(0.20, 0.78, microDustTex) * nebulaCluster;
 
-            float warp = (dustGrain - 0.5) * 3.15 + (turbMacro - 0.5) * 1.45;
+            // 3 Livelli di spirali logaritmiche (onde di densità MRI) dinamiche fino al bordo esterno
+            float azOrb = atan(warpedOrb.y, warpedOrb.x);
+            float warp = (dustGrain - 0.5) * 3.25 + (turbMacro - 0.5) * 1.55;
+            float spiralLvl1 = 0.5 + 0.5 * sin(azOrb * 2.0 - logR * 7.8 + warp);
+            float spiralLvl2 = 0.5 + 0.5 * sin(azOrb * 3.0 - logR * 13.5 - warp * 0.9 + dustFine * 2.2);
+            float spiralLvl3 = 0.5 + 0.5 * cos(azOrb * 5.0 - logR * 21.0 + warp * 1.2 - microGranule1 * 1.8);
+            float multiSpiral = spiralLvl1 * 0.46 + spiralLvl2 * 0.34 + spiralLvl3 * 0.20;
+
             float ring1 = 0.5 + 0.5 * sin(tightRings * 1.25 + warp);
             float ring2 = 0.5 + 0.5 * cos(tightRings * 2.35 + warp * 1.15);
-            float grainMix = dustGrain * 0.44 + dustClump * 0.36 + dustFine * 0.20;
-            float azWave = orb2.x * cos(dustGrain * 2.4) - orb2.y * sin(dustGrain * 2.4);
-            float clumps = smoothstep(0.22, 0.76, grainMix + azWave * 0.22);
-            float wisps = smoothstep(0.10, 0.86, (ring1 * 0.48 + ring2 * 0.26) * (0.38 + 1.08 * clumps) + grainMix * 0.36);
+            float grainMix = dustGrain * 0.42 + dustClump * 0.38 + dustFine * 0.20;
+            float clumps = smoothstep(0.20, 0.76, grainMix + (multiSpiral - 0.5) * 0.38);
+            float wisps = smoothstep(0.08, 0.86, (ring1 * 0.34 + ring2 * 0.20 + multiSpiral * 0.46) * (0.40 + 1.08 * clumps) + grainMix * 0.32);
 
             float outerMask = smoothstep(0.14, 0.64, radialU);
-            float edgeDustMask = smoothstep(0.26, 0.88, radialU);
-            float innerCoreMask = 1.0 - smoothstep(0.03, 0.26, radialU);
-            float midGoldZone = smoothstep(0.04, 0.22, radialU) * (1.0 - smoothstep(0.24, 0.56, radialU));
+            float edgeDustMask = smoothstep(0.28, 0.90, radialU);
+            float innerCoreMask = 1.0 - smoothstep(0.02, 0.28, radialU);
+            float midGoldZone = smoothstep(0.05, 0.24, radialU) * (1.0 - smoothstep(0.26, 0.58, radialU));
 // ==================== [BLOCCO BH-02B — PARTE 4 DI 5: DISCO — TEMPERATURA, COLORI & DOPPLER] ====================
             float yJagged = hit.y + (dustGrain - 0.5) * 0.160 * uMass + (dustFine - 0.5) * 0.100 * uMass + (microGranule1 - 0.5) * 0.058 * uMass;
-            float vertNorm = abs(yJagged) / max(0.01, halfH * (0.76 + 0.64 * grainMix + 0.32 * granularNebula));
+            float vertNorm = abs(yJagged) / max(0.01, halfH * (0.76 + 0.64 * grainMix + 0.34 * granularNebula));
             float vertProf = exp(-vertNorm * vertNorm * mix(1.36, 2.05, 1.0 - farBoost));
 
             float irregularBand = yJagged + (dustGrain - 0.5) * halfH * (0.52 + 0.38 * closeUpMask);
-            float dustBelt = smoothstep(0.05, 0.84, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.42 + 0.30 * dustFine)), 2.0));
-            float filamentDust = smoothstep(0.30, 0.82, microDustTex * 0.58 + (1.0 - dustFine) * 0.42);
+            float dustBelt = smoothstep(0.05, 0.86, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.42 + 0.30 * dustFine)), 2.0));
+            float filamentDust = smoothstep(0.28, 0.82, microDustTex * 0.56 + (1.0 - dustFine) * 0.44);
             float darkDustRaw = dustBelt * mix(filamentDust * 0.92, granularNebula, 0.55) * (0.76 + 0.54 * exp(-pow(uTilt * 2.5, 2.0)));
-            float edgeGranularBoost = granularNebula * (0.54 + 0.70 * edgeDustMask);
-            float darkDust = clamp((darkDustRaw * (0.66 + 0.34 * closeUpMask) + edgeGranularBoost) * (1.0 - innerCoreMask * 0.90), 0.0, 0.95);
+            // Grumi sottili di polvere addensati verso la fine del bordo esterno
+            float fineRimClumps = smoothstep(0.36, 0.78, (1.0 - microGranule2) * 0.52 + (1.0 - dustClump) * 0.48) * smoothstep(0.42, 0.94, radialU) * 0.78;
+            float edgeGranularBoost = granularNebula * (0.52 + 0.68 * edgeDustMask) + fineRimClumps;
+            float darkDust = clamp((darkDustRaw * (0.66 + 0.34 * closeUpMask) + edgeGranularBoost) * (1.0 - innerCoreMask * 0.92), 0.0, 0.96);
 
             float beta = clamp(sqrt(0.5 * rs / max(rXZ, rs * 1.02)) * (0.85 + 0.28 * uSpin), 0.08, 0.78);
             float cosTheta = dot(normalize(vec3(hit.z, 0.0, -hit.x) + vec3(1e-5, 0.0, 0.0)), -rd);
             float dopplerGentle = clamp(1.0 + 0.26 * beta * cosTheta, 0.82, 1.32);
-            float gravRedshift = sqrt(clamp(1.0 - rs / max(rXZ, rs * 1.06), 0.35, 1.0));
+            float gravRedshift = sqrt(clamp(1.0 - rs / max(rXZ, rs * 1.06), 0.42, 1.0));
 
             float screenSide = rotUv.y * viewSide;
             float sameSideBoost = smoothstep(-0.12, 0.22, screenSide), oppositeSideTint = smoothstep(0.08, -0.25, screenSide);
-            float hotDist = (rXZ - (rInner + 0.05 * uMass)) / max(0.04, 0.28 * uMass);
-            float innerWhiteCore = (exp(-hotDist * hotDist) * 0.92 + innerCoreMask * 0.48) * (0.65 + 0.35 * sameSideBoost);
+            float hotDist = (rXZ - rInner) / max(0.05, 0.36 * uMass);
+            float innerWhiteCore = (exp(-hotDist * hotDist) * 0.95 + innerCoreMask * 0.55) * (0.68 + 0.32 * sameSideBoost);
             float equatorFill = exp(-pow(yJagged / max(0.012, halfH * 0.50), 2.0)) * (0.35 + 0.45 * farBoost) * (1.0 - edgeDustMask * 0.72);
 
-            float radialCooling = pow(max(0.001, 1.0 - radialU), 1.15);
-            float clumpLuminance = 0.30 + 1.04 * clumps;
+            float radialCooling = pow(max(0.001, 1.0 - radialU), 1.12);
+            float clumpLuminance = 0.32 + 1.08 * clumps;
+            float outerFilamentBoost = smoothstep(0.25, 0.88, radialU) * multiSpiral * 0.26;
             float baseTemp = radialCooling * (0.74 + 0.24 * sameSideBoost) * mix(clumpLuminance, 1.0, 0.36)
-                           + wisps * 0.21 * (1.0 - radialU * 0.52) + innerWhiteCore
+                           + wisps * 0.23 * (1.0 - radialU * 0.42) + outerFilamentBoost + innerWhiteCore
                            + equatorFill * 0.22 * clumpLuminance + farBoost * 0.16 * clumpLuminance * (1.0 - radialU * 0.65)
                            - darkDust * 0.72 - oppositeSideTint * 0.20 * (1.0 - farBoost);
             float temp = clamp(baseTemp * mix(0.88, 1.12, (dopplerGentle - 0.82) / 0.50) * gravRedshift, 0.0, 1.0);
             float stepNorm = length(seg) / max(0.22, rs);
-            float layerWeight = clamp(stepNorm * 4.35 + farBoost * 0.42 + innerCoreMask * 0.35, 0.28, 0.98);
-            float alpha = clamp(radialFade * vertProf * (0.84 + 0.16 * wisps + 0.34 * granularNebula + 0.30 * innerCoreMask) * layerWeight * (1.58 + farBoost * 0.60), 0.0, 0.995);
+            float layerWeight = clamp(stepNorm * 4.35 + farBoost * 0.42 + innerCoreMask * 0.40, 0.28, 0.98);
+            float alpha = clamp(radialFade * vertProf * (0.84 + 0.18 * wisps + 0.34 * granularNebula + 0.32 * innerCoreMask) * layerWeight * (1.60 + farBoost * 0.60), 0.0, 0.995);
 
-            vec3 plasmaCol = blackbody(temp, uPalette) * (0.64 + 1.02 * wisps) * (1.0 - darkDust * 0.88) * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
+            vec3 plasmaCol = blackbody(temp, uPalette) * (0.66 + 1.06 * wisps) * (1.0 - darkDust * 0.88) * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
 // ==================== [BLOCCO BH-02B — PARTE 5 DI 5: GARGANTUA, GETTI, ANELLO FOTONICO & CHIUSURA] ====================
             float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
             float thermalBand = clamp(wisps * (1.0 - radialU * 0.40) + (dustGrain - 0.5) * 0.30, 0.0, 1.0);
