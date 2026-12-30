@@ -194,94 +194,92 @@ precision highp float;
           vec3 hit = mix(pos, nextPos, crossedPlane ? clamp(-pos.y / (nextPos.y - pos.y), 0.0, 1.0) : 0.5);
           float rXZ = length(hit.xz);
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
-          float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
-
+          float halfH = mix(0.14, 0.44, radialU) * max(0.2, uMass);
           if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
-            float radialFade = smoothstep(0.0, 0.055, radialU) * (1.0 - smoothstep(0.45, 1.0, radialU));
+            float radialFade = smoothstep(0.0, 0.055, radialU) * (1.0 - smoothstep(0.38, 1.0, radialU));
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
-            float tightRings = (48.0 / rNorm) - (20.0 * logR);
 
+            // Fisica kepleriana differenziale + spirale di risucchio (infall verso ISCO)
+            float kepOmega = (1.35 + 0.75 * uSpin) / pow(max(0.55, rNorm), 1.15);
+            float infallTwist = logR * 3.45 - uTime * kepOmega;
+            float cs = cos(infallTwist), sn = sin(infallTwist);
             vec2 dirXZ = hit.xz / max(0.001, rXZ);
-            float swirlAng = logR * 1.25 - uTime * (0.85 + 0.45 * uSpin);
-            float cs = cos(swirlAng), sn = sin(swirlAng);
             vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
             vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
 
-            // Turbolenza multi-ottava ad alta definizione per grumi netti come rocce e filamenti strappati
-            float nMacro = fastNoise3(vec3(orb * 3.2, tightRings * 0.24 + hit.y * 3.2));
-            float nMid   = fastNoise3(vec3(orb2 * 7.8, tightRings * 0.62 - hit.y * 7.5));
-            float nMicro = fastNoise3(vec3(orb * 15.5, tightRings * 1.15 + hit.y * 14.0));
+            // Strisce di risucchio rapido + grumi granulari definiti (non ovattati)
+            float streamCoord = (36.0 / rNorm) - (16.0 * logR) - uTime * (1.4 + 0.8 * uSpin);
+            float nMacro = fastNoise3(vec3(orb * 2.8, streamCoord * 0.22 + hit.y * 3.0));
+            float nMid   = fastNoise3(vec3(orb2 * 6.8, streamCoord * 0.55 - hit.y * 7.2));
+            float nMicro = fastNoise3(vec3(orb * 14.5, streamCoord * 1.10 + hit.y * 13.5));
 
-            float warp = (nMacro - 0.5) * 2.8 + (nMid - 0.5) * 1.1;
-            float ring1 = 0.5 + 0.5 * sin(tightRings * 1.35 + warp);
-            float ring2 = 0.5 + 0.5 * cos(tightRings * 2.45 + warp * 1.2);
+            float warp = (nMacro - 0.5) * 2.5 + (nMid - 0.5) * 1.0;
+            float spiralStream1 = 0.5 + 0.5 * sin(streamCoord * 1.35 + warp);
+            float spiralStream2 = 0.5 + 0.5 * cos(streamCoord * 2.40 + warp * 1.25);
 
-            // Grumi rocciosi definiti (soglia netta) vs filamenti luminosi
-            float rockField = (1.0 - nMacro) * 0.48 + (1.0 - nMid) * 0.34 + (1.0 - nMicro) * 0.18;
-            float profileView = exp(-pow(uTilt * 2.2, 2.0));
-            float outerZone = smoothstep(0.22, 0.62, radialU);
-            float rockyClumps = smoothstep(0.48, 0.64, rockField) * outerZone * (0.45 + 0.75 * profileView);
-            float fineCracks  = smoothstep(0.52, 0.72, (1.0 - nMid) * 0.6 + (1.0 - nMicro) * 0.4) * smoothstep(0.18, 0.75, radialU);
+            // Grumi scuri di polvere fredda definiti (soglia netta) alternati ai filamenti dorati-ambrati
+            float grainDensity = (1.0 - nMacro) * 0.45 + (1.0 - nMid) * 0.35 + (1.0 - nMicro) * 0.20;
+            float outerDustReach = smoothstep(0.16, 0.62, radialU);
+            float sharpClumps = smoothstep(0.45, 0.66, grainDensity) * outerDustReach;
+            float fineDustVeins = smoothstep(0.48, 0.72, (1.0 - nMid) * 0.58 + (1.0 - nMicro) * 0.42) * smoothstep(0.14, 0.82, radialU);
 
-            float strandVal = (ring1 * 0.50 + ring2 * 0.25) * (0.45 + 0.90 * nMid) + nMicro * 0.32;
-            float wisps = smoothstep(0.18, 0.82, strandVal);
+            float flowStreaks = (spiralStream1 * 0.54 + spiralStream2 * 0.28) * (0.42 + 0.96 * nMid) + nMicro * 0.34;
+            float wisps = smoothstep(0.16, 0.84, flowStreaks);
 
-            float yJagged = hit.y + (nMacro - 0.5) * 0.15 * uMass + (nMid - 0.5) * 0.095 * uMass + (nMicro - 0.5) * 0.055 * uMass;
-            float vertNorm = abs(yJagged) / max(0.01, halfH * (0.68 + 0.58 * nMacro + 0.36 * rockyClumps));
-            float vertProf = exp(-vertNorm * vertNorm * mix(1.55, 2.35, 1.0 - farBoost));
+            float yJagged = hit.y + (nMacro - 0.5) * 0.13 * uMass + (nMid - 0.5) * 0.08 * uMass + (nMicro - 0.5) * 0.045 * uMass;
+            float vertNorm = abs(yJagged) / max(0.01, halfH * (0.68 + 0.54 * nMacro + 0.28 * sharpClumps));
+            float vertProf = exp(-vertNorm * vertNorm * mix(1.55, 2.30, 1.0 - farBoost));
 
-            float irregularBand = yJagged + (nMacro - 0.5) * halfH * 0.58 + (nMid - 0.5) * halfH * 0.28;
-            float dustBelt = smoothstep(0.14, 0.72, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.30 + 0.24 * nMicro)), 2.0));
-            float darkDust = clamp(dustBelt * rockyClumps * 1.35 + fineCracks * 0.38 * outerZone, 0.0, 0.96);
+            // Fascia equatoriale di polveri scure visibile sia di profilo sia dall'alto
+            float eqDustBand = yJagged + (nMacro - 0.5) * halfH * 0.48;
+            float dustPlane = smoothstep(0.12, 0.72, radialU) * exp(-pow(eqDustBand / max(0.01, halfH * (0.34 + 0.24 * nMicro)), 2.0));
+            float profileBoost = 0.55 + 0.65 * exp(-pow(uTilt * 2.4, 2.0));
+            float darkDust = clamp(dustPlane * sharpClumps * 1.15 * profileBoost + fineDustVeins * 0.36 * outerDustReach, 0.0, 0.88);
 
+            // Fisica relativistica: Beaming Doppler (lato sinistro più brillante e leggermente bluastro) + Redshift gravitazionale
             float beta = clamp(sqrt(0.5 * rs / max(rXZ, rs * 1.02)) * (0.85 + 0.28 * uSpin), 0.08, 0.78);
             float cosTheta = dot(normalize(vec3(hit.z, 0.0, -hit.x) + vec3(1e-5, 0.0, 0.0)), -rd);
-            float dopplerGentle = clamp(1.0 + 0.26 * beta * cosTheta, 0.82, 1.32);
-            float gravRedshift = sqrt(clamp(1.0 - rs / max(rXZ, rs * 1.06), 0.35, 1.0));
+            float dopplerBoost = clamp(1.0 + 0.32 * beta * cosTheta, 0.78, 1.38);
+            float gravRedshift = sqrt(clamp(1.0 - rs / max(rXZ, rs * 1.06), 0.38, 1.0));
 
             float screenSide = rotUv.y * viewSide;
             float sameSideBoost = smoothstep(-0.12, 0.22, screenSide), oppositeSideTint = smoothstep(0.08, -0.25, screenSide);
-            float hotDist = (rXZ - (rInner + 0.08 * uMass)) / max(0.05, 0.34 * uMass);
-            float innerWhiteCore = exp(-hotDist * hotDist) * (0.62 + 0.38 * sameSideBoost);
-            float equatorFill = exp(-pow(yJagged / max(0.012, halfH * 0.44), 2.0)) * (0.30 + 0.65 * farBoost) * (1.0 - closeUpMask * 0.88);
+            float hotDist = (rXZ - (rInner + 0.08 * uMass)) / max(0.05, 0.36 * uMass);
+            float innerWhiteCore = exp(-hotDist * hotDist) * (0.60 + 0.36 * sameSideBoost);
+            float equatorFill = exp(-pow(yJagged / max(0.012, halfH * 0.46), 2.0)) * (0.32 + 0.65 * farBoost) * (1.0 - closeUpMask * 0.85);
 
-            float baseTemp = pow(max(0.001, 1.0 - radialU), 0.72) * (0.76 + 0.24 * sameSideBoost) + wisps * 0.28 + innerWhiteCore + equatorFill * 0.34 + farBoost * 0.30 - darkDust * 0.55 - oppositeSideTint * 0.22 * (1.0 - farBoost);
-            float temp = clamp(baseTemp * mix(0.88, 1.12, (dopplerGentle - 0.82) / 0.50) * gravRedshift, 0.0, 1.0);
+            // Profilo termico continuo Novikov-Thorne (caldo dorato-ambrato all'esterno -> bianco incandescente all'interno)
+            float thermalGrad = pow(max(0.001, 1.0 - radialU * 0.88), 0.68);
+            float baseTemp = thermalGrad * (0.78 + 0.22 * sameSideBoost) * (0.72 + 0.42 * wisps) + innerWhiteCore * 0.85 + equatorFill * 0.34 + farBoost * 0.28 - darkDust * 0.48 - oppositeSideTint * 0.18 * (1.0 - farBoost);
+            float temp = clamp(baseTemp * mix(0.86, 1.14, (dopplerBoost - 0.78) / 0.60) * gravRedshift, 0.08, 1.0);
+
             float stepNorm = length(seg) / max(0.22, rs);
-            float layerWeight = clamp(stepNorm * 4.25 + farBoost * 0.42, 0.28, 0.96);
-            float alpha = clamp(radialFade * vertProf * (0.80 + 0.20 * wisps + 0.35 * rockyClumps) * layerWeight * (1.48 + farBoost * 0.65), 0.0, 0.99);
+            float layerWeight = clamp(stepNorm * 4.15 + farBoost * 0.42, 0.26, 0.96);
+            float alpha = clamp(radialFade * vertProf * (0.78 + 0.22 * wisps + 0.28 * sharpClumps) * layerWeight * (1.42 + farBoost * 0.65), 0.0, 0.99);
 
-            // Colori vivi nella parte esterna come nella foto: giallo-oro, arancio fuoco, rosso intenso e filamenti bianchi
+            // Colore di corpo nero continuo ricco di oro, ambra, miele e bronzo (nessun taglio bicolore)
+            vec3 plasmaCol = blackbody(temp, uPalette) * (0.66 + 1.05 * wisps) * (0.95 + 0.45 * sameSideBoost) * (1.0 - 0.22 * oppositeSideTint * (1.0 - farBoost)) * dopplerBoost;
+
+            // Filamenti caldi oro-ambra-miele nella fascia esterna alternati ai grumi scuri
             float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
-            vec3 plasmaCol = blackbody(temp, uPalette) * (0.68 + 1.08 * wisps) * (0.96 + 0.48 * sameSideBoost) * (1.0 - 0.26 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
+            vec3 warmHoneyGold = mix(vec3(0.92, 0.48, 0.14), vec3(1.00, 0.82, 0.42), wisps);
+            plasmaCol = mix(plasmaCol, warmHoneyGold * (0.75 + 0.75 * wisps) * dopplerBoost, outerDustReach * (1.0 - darkDust * 0.85) * 0.52 * isGargantua);
 
-            if (isGargantua > 0.05) {
-              float flameSel = fract(nMacro * 1.7 + nMid * 0.85);
-              vec3 richGold   = vec3(1.00, 0.82, 0.24);
-              vec3 fireOrange = vec3(1.00, 0.40, 0.05);
-              vec3 deepRed    = vec3(0.86, 0.14, 0.02);
-              vec3 hotFireCol = mix(deepRed, fireOrange, smoothstep(0.15, 0.55, flameSel));
-              hotFireCol = mix(hotFireCol, richGold, smoothstep(0.50, 0.88, flameSel));
+            // Leggera componente azzurro-argento Doppler sul lato sinistro in avvicinamento (come foto 1)
+            float leftBlueShift = smoothstep(0.06, 0.34, beta * cosTheta) * smoothstep(0.10, 0.70, radialU);
+            plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.84, 0.94, 1.12) + vec3(0.12, 0.17, 0.26) * leftBlueShift, leftBlueShift * 0.52);
 
-              float fireMask = outerZone * smoothstep(0.28, 0.78, wisps * 0.6 + nMid * 0.4) * (1.0 - darkDust * 0.75);
-              plasmaCol = mix(plasmaCol, hotFireCol * (0.85 + 0.85 * wisps) * dopplerGentle, fireMask * 0.82 * isGargantua);
-              plasmaCol += richGold * smoothstep(0.55, 0.90, nMicro * wisps) * outerZone * 0.45 * isGargantua;
-            }
+            vec3 brightWhite = mix(blackbody(0.92, uPalette), vec3(1.0, 0.98, 0.94), 0.92);
+            plasmaCol += brightWhite * (innerWhiteCore * (1.0 - darkDust * 0.55) + equatorFill * 0.46 + farBoost * 0.68 * wisps) * vertProf * (0.85 + 0.40 * sameSideBoost);
 
-            float leftBlueShift = smoothstep(0.08, 0.32, beta * cosTheta) * smoothstep(0.15, 0.65, radialU);
-            plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.88, 0.95, 1.08) + vec3(0.10, 0.14, 0.22) * leftBlueShift, leftBlueShift * 0.45);
-            vec3 brightWhite = mix(blackbody(0.90, uPalette), vec3(1.0, 0.98, 0.93), 0.94);
-            plasmaCol += brightWhite * (innerWhiteCore + smoothstep(0.68, 0.94, wisps * nMid) * outerZone * 0.38 * isGargantua + equatorFill * 0.45 + farBoost * 0.70 * wisps) * vertProf * (0.85 + 0.40 * sameSideBoost);
+            // Assorbimento dei grumi scuri di polvere (marrone-bronzo scuro definito) che preserva i toni caldi attorno
+            vec3 darkDustCol = vec3(0.065, 0.024, 0.008) * (0.45 + 0.75 * nMicro);
+            plasmaCol = mix(plasmaCol, darkDustCol, clamp(darkDust * 0.86, 0.0, 0.88));
 
-            // Grumi scuri rocciosi ad alto contrasto (marrone bruciato quasi nero) scolpiti sopra le fiamme
-            vec3 rockShadowCol = vec3(0.035, 0.009, 0.002) * (0.4 + 0.8 * nMicro);
-            plasmaCol = mix(plasmaCol, rockShadowCol, clamp(darkDust * 0.96, 0.0, 0.97));
-
-            accCol += transmittance * plasmaCol * alpha * 1.75;
-            transmittance *= (1.0 - alpha * clamp(0.94 + darkDust * 0.06, 0.0, 0.996));
+            accCol += transmittance * plasmaCol * alpha * 1.68;
+            transmittance *= (1.0 - alpha * clamp(0.93 + darkDust * 0.06, 0.0, 0.995));
             if (transmittance < 0.008) break;
           }
-
           if (uShowJet > 0.5) {
             float borderStart = smoothstep(rs * 2.50, rs * 2.74, length(L));
             float sameHemi = step(0.0, hit.y * ro.y);
