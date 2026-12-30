@@ -157,6 +157,7 @@ precision highp float;
         vec3 L = cross(pos, vel);
         float h2 = dot(L, L);
         float viewSide = sign(uTilt + 0.0001), zoomDarkness = smoothstep(0.90, 1.65, uZoom);
+        float rollSymmetry = abs(cr);
 
         for (int i = 0; i < 88; i++) {
           float r = length(pos);
@@ -219,7 +220,8 @@ precision highp float;
             float gravRedshift = sqrt(clamp(1.0 - rs / max(rXZ, rs * 1.06), 0.35, 1.0));
 
             float screenSide = rotUv.y * viewSide;
-            float sameSideBoost = smoothstep(-0.12, 0.22, screenSide), oppositeSideTint = smoothstep(0.08, -0.25, screenSide);
+            float sameSideBoost = smoothstep(-0.12, 0.22, screenSide) * rollSymmetry;
+            float oppositeSideTint = smoothstep(0.08, -0.25, screenSide) * rollSymmetry;
             float hotDist = (rXZ - (rInner + 0.08 * uMass)) / max(0.05, 0.34 * uMass);
             float innerWhiteCore = exp(-hotDist * hotDist) * (0.58 + 0.36 * sameSideBoost);
 
@@ -289,6 +291,7 @@ precision highp float;
         vec3 whiteCoreTint = mix(blackbody(0.95, uPalette), vec3(1.0, 0.99, 0.95), 0.92);
         vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.88, 0.54), 0.78);
         float screenR = length(rotUv);
+        float diskOcclusion = pow(clamp(transmittance, 0.0, 1.0), 2.2);
 
         if (!hitMiller || millerDistFromCam > camDist) {
           float impactB = length(L);
@@ -300,7 +303,7 @@ precision highp float;
           float softRimCore = exp(-pow(dB / max(0.018, rimSpread), 2.0));
           float softGoldAura = exp(-pow((dB - 0.015 * rs) / max(0.045, 0.11 * uMass), 2.0));
           float rimBlend = mix(0.25 * (1.0 - zoomDarkness * 0.85), 1.0, innerDarkMask);
-          accCol += (whiteCoreTint * softRimCore * 2.15 + goldRadiantTint * softGoldAura * 1.05) * rimBlend * (0.35 + 0.65 * transmittance);
+          accCol += (whiteCoreTint * softRimCore * 2.15 + goldRadiantTint * softGoldAura * 1.05) * rimBlend * diskOcclusion;
         }
 
         if (!captured && !hitMiller) {
@@ -314,11 +317,11 @@ precision highp float;
             float flowNoise = fastNoise2(vec2(cos(sAng - spinSpeed * 0.4) * 2.2 + sin(sAng - spinSpeed * 0.4) * 1.1, logDist * 3.5 + uTime * 0.65));
             float beam = pow(spiral1 * 0.62 + spiral2 * 0.38, 3.2) * smoothstep(0.32, 0.88, flowNoise);
             float suctionMask = smoothstep(1.49, 1.55, rRatio) * (1.0 - smoothstep(1.85, 2.55, rRatio));
-            accCol += mix(goldRadiantTint, whiteCoreTint, 0.72) * beam * suctionMask * 1.55 * (0.35 + 0.65 * transmittance);
+            accCol += mix(goldRadiantTint, whiteCoreTint, 0.72) * beam * suctionMask * 1.55 * diskOcclusion;
           }
 
           accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette);
-          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.26 * (0.25 + 0.75 * transmittance);
+          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.26 * diskOcclusion;
         }
 
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
