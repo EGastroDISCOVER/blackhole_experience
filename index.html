@@ -125,7 +125,6 @@ precision highp float;
         if (h > 0.945) {
           vec3 offset = (vec3(hash31(id + 1.3), hash31(id + 2.7), hash31(id + 4.1)) - 0.5) * 0.48;
           vec3 d = f - offset;
-          // Taglio tangenziale (gravitational shear): stira le stelle in archi di Einstein intorno al buco nero
           vec3 rDir = normalize(dir + vec3(1e-5));
           float dRad = dot(d, rDir);
           vec3 dTan = d - rDir * dRad;
@@ -137,17 +136,20 @@ precision highp float;
         return col;
       }
 
-      vec3 bgSky(vec3 dir, float centerGlow, float pal, float lensWarp) {
+      vec3 bgSkyLensed(vec3 dir, float centerGlow, float pal, float lensWarp) {
         vec3 sky = mix(vec3(0.002, 0.003, 0.006), (pal < 1.5) ? vec3(0.024, 0.015, 0.009) : vec3(0.010, 0.018, 0.034), centerGlow * 0.5);
-        // Campo stellare primario stirato tangenzialmente dalla lente gravitazionale
         sky += evalStarLayer(dir, 115.0, lensWarp);
-        // Immagine secondaria speculare (archi di Einstein riflessi sul bordo interno dell'anello)
         if (lensWarp > 0.04) {
           vec3 mirrorDir = normalize(vec3(-dir.x, -dir.y, dir.z));
           sky += evalStarLayer(mirrorDir, 92.0, lensWarp * 1.35) * lensWarp * 0.85;
         }
         return sky;
       }
+
+      vec3 bgSky(vec3 dir, float centerGlow, float pal) {
+        return bgSkyLensed(dir, centerGlow, pal, 0.0);
+      }
+
 
 
 // ==================== [BLOCCO BH-02B — PARTE 1 DI 5: CAMERA, GEODETICHE & INIZIO CICLO] ====================
@@ -464,7 +466,9 @@ precision highp float;
               vec2 jetRelXZ = hit.xz - vec2(cos(helixAngle), sin(helixAngle)) * (rs * (0.035 + 0.115 * smoothstep(0.0, 9.5, hNorm)));
               float rJet = length(jetRelXZ);
               if (rJet < jetRad * 2.4) {
-                float radialJet = exp(-pow(rJet / max(0.02, jetRad), 2.0)), coreJet = exp(-pow(rJet / max(0.01, jetRad * 0.36), 2.0));
+                float rJetRatio = rJet / max(0.02, jetRad);
+                float cJetRatio = rJet / max(0.01, jetRad * 0.36);
+                float radialJet = exp(-rJetRatio * rJetRatio), coreJet = exp(-cJetRatio * cJetRatio);
                 float flowY = hNorm * 1.75 - jetSpeed, ch = cos(helixAngle * 1.5), sh = sin(helixAngle * 1.5);
                 vec2 rotJet = vec2(jetRelXZ.x * ch - jetRelXZ.y * sh, jetRelXZ.x * sh + jetRelXZ.y * ch) / max(0.04, jetRad);
                 float jetNoise = fastNoise3(vec3(rotJet * 1.35, flowY)), jetKnots = fastNoise3(vec3(rotJet * 2.45, flowY * 1.65));
@@ -491,12 +495,14 @@ precision highp float;
         // Anello fotonico sottile e naturale (resta dietro a Miller quando Miller passa davanti!)
         if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
           float dB = impactB - bCrit;
-          float softWhiteCore = exp(-pow(dB / max(0.022, 0.044 * uMass), 2.0));
-          float softWhiteFeather = exp(-pow(dB / max(0.048, 0.095 * uMass), 2.0));
+          float nCore = dB / max(0.022, 0.044 * uMass);
+          float nFeather = dB / max(0.048, 0.095 * uMass);
+          float softWhiteCore = exp(-nCore * nCore);
+          float softWhiteFeather = exp(-nFeather * nFeather);
           accCol += whiteCoreTint * (softWhiteCore * 1.65 + softWhiteFeather * 0.55) * frontDiskOcclude;
         }
 
-        // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco
+        // Animazioni di spaghettificazione + Effetto lente gravitazionale sulle stelle intorno al buco nero
         if (!captured && !hitMiller) {
           float bExcess = impactB - bCrit;
           if (bExcess > 0.01 * rs && bExcess < 0.78 * rs) {
@@ -508,12 +514,15 @@ precision highp float;
             float tidalNoise = fastNoise3(vec3(cos(sAng + spinSpeed * 0.45) * 2.3, sin(sAng + spinSpeed * 0.45) * 2.3, logDist * 3.6 + uTime * 0.65));
             float spaghettiBeam = pow(max(0.0001, streak1 * 0.60 + streak2 * 0.40), 2.6) * smoothstep(0.28, 0.85, tidalNoise);
             float tidalMask = smoothstep(0.015 * rs, 0.08 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
-            float spaghettiGlow = exp(-pow(bExcess / max(0.08, 0.24 * uMass), 2.0)) * smoothstep(0.0, 0.05 * rs, bExcess);
+            float sgNorm = bExcess / max(0.08, 0.24 * uMass);
+            float spaghettiGlow = exp(-sgNorm * sgNorm) * smoothstep(0.0, 0.05 * rs, bExcess);
             accCol += (mix(goldRadiantTint, whiteCoreTint, 0.62) * spaghettiBeam * tidalMask * 1.45 + goldRadiantTint * spaghettiGlow * 0.72) * transmittance;
           }
 
+          float lensNorm = max(0.0, bExcess) / max(0.25, 1.35 * rs);
+          float starLensWarp = exp(-lensNorm * lensNorm) * smoothstep(-0.02 * rs, 0.08 * rs, bExcess);
           float closeSkyDim = smoothstep(0.56, 1.44, nearScale);
-          accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette) * (1.0 - closeSkyDim * 0.90);
+          accCol += transmittance * bgSkyLensed(normalize(vel), exp(-screenR * 1.25), uPalette, starLensWarp) * (1.0 - closeSkyDim * 0.90);
         }
 
         if (!hitMiller) {
@@ -522,6 +531,7 @@ precision highp float;
           vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
           accCol += radiantMistCol * ambientSpaceGlow * 0.28 * frontDiskOcclude;
         }
+
 
 // ==================== [BLOCCO BH-02B — PARTE 5B-2 DI 5: CHIUSURA SHADER] ====================
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
