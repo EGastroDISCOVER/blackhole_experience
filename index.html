@@ -214,7 +214,7 @@ precision highp float;
 
             float yJagged = hit.y + (dustGrain - 0.5) * 0.105 * uMass + (dustFine - 0.5) * 0.06 * uMass + (dustClump - 0.5) * 0.045 * uMass;
             float vertNorm = abs(yJagged) / max(0.01, halfH * (0.76 + 0.48 * grainMix));
-            float vertProf = crossedPlane ? 1.0 : exp(-vertNorm * vertNorm * mix(1.45, 2.15, 1.0 - farBoost));
+            float vertProf = exp(-vertNorm * vertNorm * mix(1.45, 2.15, 1.0 - farBoost));
 
             float irregularBand = yJagged + (dustGrain - 0.5) * halfH * (0.35 + 0.30 * closeUpMask);
             float dustBelt = smoothstep(0.06, 0.64, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.28 + 0.20 * dustFine)), 2.0));
@@ -237,9 +237,9 @@ precision highp float;
             float clumpLuminance = 0.45 + 0.85 * clumps;
             float baseTemp = pow(max(0.001, 1.0 - radialU), 0.76) * (0.74 + 0.26 * sameSideBoost) * mix(clumpLuminance, 1.0, 0.45) + wisps * 0.22 + innerWhiteCore + equatorFill * 0.38 * clumpLuminance + farBoost * 0.32 * clumpLuminance - darkDust * 0.52 - oppositeSideTint * 0.22 * (1.0 - farBoost);
             float temp = clamp(baseTemp * mix(0.88, 1.12, (dopplerGentle - 0.82) / 0.50) * gravRedshift, 0.0, 1.0);
-            float stepNorm = dLam / max(0.22, rs);
-            float layerWeight = crossedPlane ? 1.0 : clamp(stepNorm * 3.4 + farBoost * 0.45, 0.28, 0.92);
-            float alpha = clamp(radialFade * vertProf * (0.82 + 0.18 * wisps) * layerWeight * (1.35 + farBoost * 0.65), 0.0, 0.99);
+            float stepNorm = length(seg) / max(0.22, rs);
+            float layerWeight = clamp(stepNorm * 3.85 + farBoost * 0.42, 0.24, 0.94);
+            float alpha = clamp(radialFade * vertProf * (0.82 + 0.18 * wisps) * layerWeight * (1.38 + farBoost * 0.65), 0.0, 0.99);
 
             vec3 plasmaCol = blackbody(temp, uPalette) * (0.68 + 0.95 * wisps) * (1.0 - darkDust * 0.84) * (0.96 + 0.48 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
             float leftBlueShift = smoothstep(0.08, 0.32, beta * cosTheta) * smoothstep(0.15, 0.65, radialU);
@@ -406,69 +406,6 @@ precision highp float;
         ]
       }
     ];
-// ==================== [BLOCCO BH-03B] UI EGASTRO, PULSANTI STELLA/OCCHIO/CHIUDI & SCHEDA INFO ====================
-    let curIdx = 0;
-    const wrap = document.createElement('div');
-    wrap.id = 'egastro-bh-3d-modal';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#020308;touch-action:none;';
-
-    const can = document.createElement('canvas');
-    can.style.cssText = 'width:100%;height:100%;display:block;';
-    wrap.appendChild(can);
-
-    const bhToast = document.createElement('div');
-    bhToast.id = 'bh-hud-toast';
-    bhToast.style.cssText = 'position:fixed;top:62px;left:50%;transform:translateX(-50%) scale(0.94);z-index:8;pointer-events:none;text-align:center;width:min(94vw,640px);opacity:0;transition:opacity 0.35s ease,transform 0.38s cubic-bezier(0.22,1,0.36,1);';
-    wrap.appendChild(bhToast);
-
-    let bhToastTimer = null;
-    function showBhToast(titleTxt, subTxt, accentCol) {
-      if (BH_STATE.pureUniverse || BH_STATE.cinemaMode) return;
-      const col = accentCol || '#f3e5ab';
-      const cleanTitle = String(titleTxt || '').replace(/^[^\w\dÀ-ÿ]+/u, '').trim();
-      const subHtml = subTxt
-        ? `<div style="margin-top:5px;font-family:Orbitron,sans-serif;font-size:10px;font-weight:700;letter-spacing:1.3px;color:#e2e8f0;text-shadow:0 0 8px rgba(0,0,0,0.98),0 2px 5px rgba(0,0,0,0.98);">${subTxt}</div>`
-        : '';
-      bhToast.innerHTML = `<div style="font-family:Orbitron,sans-serif;font-size:14.5px;font-weight:900;letter-spacing:3.4px;text-transform:uppercase;color:#ffffff;text-shadow:0 0 10px ${col}, 0 0 22px ${col}, 0 2px 5px rgba(0,0,0,0.98);">${cleanTitle}</div>${subHtml}`;
-      bhToast.style.opacity = '1';
-      bhToast.style.transform = 'translateX(-50%) scale(1)';
-      if (bhToastTimer) clearTimeout(bhToastTimer);
-      bhToastTimer = setTimeout(() => {
-        bhToast.style.opacity = '0';
-        bhToast.style.transform = 'translateX(-50%) scale(0.96)';
-      }, 3400);
-    }
-
-    const roundBtnBase = 'width:32px;height:32px;min-width:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;flex:0 0 32px;';
-    const styleStarBtn = 'border:1.5px solid rgba(212,175,55,0.85);background:radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96));color:#f3e5ab;box-shadow:0 0 12px rgba(212,175,55,0.35);';
-    const styleEyeBtn  = 'border:1.5px solid rgba(56,189,248,0.85);background:radial-gradient(circle at 30% 25%,rgba(14,116,144,0.85),rgba(5,9,20,0.96));color:#7dd3fc;box-shadow:0 0 12px rgba(56,189,248,0.35);';
-    const styleClsBtn  = 'border:1.5px solid rgba(248,113,113,0.85);background:radial-gradient(circle at 30% 25%,rgba(153,27,27,0.85),rgba(5,9,20,0.96));color:#fca5a5;box-shadow:0 0 12px rgba(248,113,113,0.35);';
-
-    const svgStar = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>`;
-    const svgEye  = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
-    const svgCls  = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>`;
-
-    const topBar = document.createElement('div');
-    topBar.id = 'bhTopBar';
-    topBar.style.cssText = 'position:fixed;top:10px;left:10px;right:10px;z-index:4;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;pointer-events:none;flex-wrap:wrap;';
-    topBar.innerHTML = `
-      <div id="bhSelectWrap" style="display:flex;flex-direction:column;gap:4px;pointer-events:auto;flex:1 1 180px;min-width:140px;max-width:340px;">
-        <select id="bhTypeSelect" style="width:100%;padding:6px 8px;border-radius:10px;border:1px solid rgba(212,175,55,0.65);background:rgba(5,9,20,0.92);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:10px;font-weight:800;cursor:pointer;outline:none;box-shadow:0 4px 16px rgba(0,0,0,0.65);">
-          ${BH_CATALOG.map((b, i) => `<option value="${i}" style="background:#050914;color:#f8fafc;">⚫ ${b.name}</option>`).join('')}
-        </select>
-        <div id="bhSubBadge" style="font-family:Orbitron,sans-serif;font-size:8.5px;font-weight:700;color:#7dd3fc;padding:2px 6px;border-radius:6px;background:rgba(5,9,20,0.85);width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
-      </div>
-      <div style="display:flex;align-items:center;gap:4px;pointer-events:auto;flex-shrink:0;margin-left:auto;">
-        <button id="bhProfileBtn" type="button" title="Vista di profilo (0°)" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.55);background:rgba(5,9,20,0.92);color:#7dd3fc;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">⏤ Profilo</button>
-        <button id="bhResetViewBtn" type="button" title="Ripristina inquadratura" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(212,175,55,0.55);background:rgba(5,9,20,0.92);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">⊕ Reset</button>
-        <button id="bhInfoOpenBtn" type="button" title="Scheda scientifica" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.75);background:rgba(14,116,144,0.65);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">ⓘ Info</button>
-        <button id="bhPureBtn" type="button" title="Nascondi scritte e badge" style="${roundBtnBase}${styleStarBtn}">${svgStar}</button>
-        <button id="bhEyeBtn" type="button" title="Nascondi tutto l'HUD" style="${roundBtnBase}${styleEyeBtn}">${svgEye}</button>
-        <button id="bhCloseModalBtn" type="button" title="Torna al Sistema Solare 3D" style="${roundBtnBase}${styleClsBtn}">${svgCls}</button>
-      </div>
-    `;
-    wrap.appendChild(topBar);
-    const topRight = topBar;
     const restoreEyeBtn = document.createElement('button');
     restoreEyeBtn.id = 'bhRestoreEyeBtn';
     restoreEyeBtn.type = 'button';
@@ -502,6 +439,7 @@ precision highp float;
     renderInfoModal();
     topRight.querySelector('#bhInfoOpenBtn').onclick = () => { renderInfoModal(); infoCard.style.display = 'flex'; };
     infoCard.onclick = e => { if (e.target === infoCard) infoCard.style.display = 'none'; };
+ infoCard.onclick = e => { if (e.target === infoCard) infoCard.style.display = 'none'; };
 
 // ==================== [BLOCCO BH-04] CURSORI MASSA/ROTAZIONE & SETUP WEBGL + TEXTURE ENCELADO ====================
     const hud = document.createElement('div');
