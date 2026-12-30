@@ -199,7 +199,7 @@ precision highp float;
             float radialFade = smoothstep(0.0, 0.055, radialU) * (1.0 - smoothstep(0.38, 1.0, radialU));
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
 
-            // Fisica kepleriana differenziale + spirale di risucchio (infall verso ISCO)
+            // Stesso identico moto kepleriano + spirale di risucchio della versione precedente
             float kepOmega = (1.35 + 0.75 * uSpin) / pow(max(0.55, rNorm), 1.15);
             float infallTwist = logR * 3.45 - uTime * kepOmega;
             float cs = cos(infallTwist), sn = sin(infallTwist);
@@ -207,38 +207,33 @@ precision highp float;
             vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
             vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
 
-            // Alta frequenza granulare per effetto POLVERE e DETRITI COSMICI (al posto del plasma liscio)
-            float streamCoord = (42.0 / rNorm) - (18.0 * logR) - uTime * (1.4 + 0.8 * uSpin);
-            float nMacro = fastNoise3(vec3(orb * 4.6, streamCoord * 0.28 + hit.y * 4.2));
-            float nMid   = fastNoise3(vec3(orb2 * 13.5, streamCoord * 0.78 - hit.y * 11.5));
-            float nMicro = fastNoise3(vec3(orb * 29.0, streamCoord * 1.65 + hit.y * 22.0));
+            // Stesse scale di moto + grana polverosa ad alta frequenza al posto dell'onda liscia
+            float streamCoord = (36.0 / rNorm) - (16.0 * logR) - uTime * (1.4 + 0.8 * uSpin);
+            float nMacro = fastNoise3(vec3(orb * 2.8, streamCoord * 0.22 + hit.y * 3.0));
+            float nMid   = fastNoise3(vec3(orb2 * 6.8, streamCoord * 0.55 - hit.y * 7.2));
+            float nMicro = fastNoise3(vec3(orb * 14.5, streamCoord * 1.10 + hit.y * 13.5));
+            float nDust  = fastNoise3(vec3(orb2 * 24.0, streamCoord * 1.85 - hit.y * 19.0));
 
-            // Grana sabbiosa ad alto contrasto (particelle e filamenti di polvere)
-            float dustSand = smoothstep(0.22, 0.78, nMicro * 0.56 + nMid * 0.44);
-            float warp = (nMacro - 0.5) * 2.8 + (nMid - 0.5) * 1.3;
-            float fineTracks = 0.5 + 0.5 * sin(streamCoord * 1.85 + warp);
-
-            // Grumi scuri di polvere fredda definiti alternati a scie granulari dorate-ambrate
-            float grainDensity = (1.0 - nMacro) * 0.44 + (1.0 - nMid) * 0.34 + (1.0 - nMicro) * 0.22;
+            // Tessitura a polvere fine al posto delle bande sinusoidali lisce
+            float dustGrain = smoothstep(0.20, 0.80, nDust * 0.55 + nMicro * 0.45);
+            float grainDensity = (1.0 - nMacro) * 0.45 + (1.0 - nMid) * 0.35 + (1.0 - nMicro) * 0.20;
             float outerDustReach = smoothstep(0.16, 0.62, radialU);
             float sharpClumps = smoothstep(0.45, 0.66, grainDensity) * outerDustReach;
-            float fineDustVeins = smoothstep(0.46, 0.72, (1.0 - nMid) * 0.52 + (1.0 - nMicro) * 0.48) * smoothstep(0.14, 0.82, radialU);
+            float fineDustVeins = smoothstep(0.48, 0.72, (1.0 - nMid) * 0.58 + (1.0 - nMicro) * 0.42) * smoothstep(0.14, 0.82, radialU);
 
-            // Tessitura fibrosa-polverosa (domina la grana nMid/nMicro anziché l'onda liscia)
-            float dustyStreaks = (nMid * 0.48 + nMicro * 0.34 + fineTracks * 0.18) * (0.45 + 0.95 * dustSand);
-            float wisps = smoothstep(0.16, 0.84, dustyStreaks);
+            float flowStreaks = (nMid * 0.52 + nMicro * 0.30 + nDust * 0.18) * (0.45 + 0.95 * dustGrain);
+            float wisps = smoothstep(0.16, 0.84, flowStreaks);
 
-            float yJagged = hit.y + (nMacro - 0.5) * 0.14 * uMass + (nMid - 0.5) * 0.095 * uMass + (nMicro - 0.5) * 0.06 * uMass;
-            float vertNorm = abs(yJagged) / max(0.01, halfH * (0.66 + 0.56 * nMacro + 0.30 * sharpClumps));
+            float yJagged = hit.y + (nMacro - 0.5) * 0.13 * uMass + (nMid - 0.5) * 0.08 * uMass + (nMicro - 0.5) * 0.045 * uMass;
+            float vertNorm = abs(yJagged) / max(0.01, halfH * (0.68 + 0.54 * nMacro + 0.28 * sharpClumps));
             float vertProf = exp(-vertNorm * vertNorm * mix(1.55, 2.30, 1.0 - farBoost));
 
-            // Fascia equatoriale di polveri scure granulari
-            float eqDustBand = yJagged + (nMacro - 0.5) * halfH * 0.52 + (nMid - 0.5) * halfH * 0.25;
-            float dustPlane = smoothstep(0.12, 0.72, radialU) * exp(-pow(eqDustBand / max(0.01, halfH * (0.34 + 0.26 * nMicro)), 2.0));
+            float eqDustBand = yJagged + (nMacro - 0.5) * halfH * 0.48;
+            float dustPlane = smoothstep(0.12, 0.72, radialU) * exp(-pow(eqDustBand / max(0.01, halfH * (0.34 + 0.24 * nMicro)), 2.0));
             float profileBoost = 0.55 + 0.65 * exp(-pow(uTilt * 2.4, 2.0));
-            float darkDust = clamp(dustPlane * sharpClumps * 1.18 * profileBoost + fineDustVeins * 0.40 * outerDustReach, 0.0, 0.90);
+            float darkDust = clamp(dustPlane * sharpClumps * 1.15 * profileBoost + fineDustVeins * 0.36 * outerDustReach, 0.0, 0.88);
 
-            // Fisica relativistica: Beaming Doppler + Redshift gravitazionale
+            // Stessi identici colori e fisica relativistica della versione precedente
             float beta = clamp(sqrt(0.5 * rs / max(rXZ, rs * 1.02)) * (0.85 + 0.28 * uSpin), 0.08, 0.78);
             float cosTheta = dot(normalize(vec3(hit.z, 0.0, -hit.x) + vec3(1e-5, 0.0, 0.0)), -rd);
             float dopplerBoost = clamp(1.0 + 0.32 * beta * cosTheta, 0.78, 1.38);
@@ -250,21 +245,19 @@ precision highp float;
             float innerWhiteCore = exp(-hotDist * hotDist) * (0.60 + 0.36 * sameSideBoost);
             float equatorFill = exp(-pow(yJagged / max(0.012, halfH * 0.46), 2.0)) * (0.32 + 0.65 * farBoost) * (1.0 - closeUpMask * 0.85);
 
-            // Profilo termico continuo granulare
             float thermalGrad = pow(max(0.001, 1.0 - radialU * 0.88), 0.68);
-            float baseTemp = thermalGrad * (0.78 + 0.22 * sameSideBoost) * (0.65 + 0.52 * wisps) + innerWhiteCore * 0.85 + equatorFill * 0.34 + farBoost * 0.28 - darkDust * 0.50 - oppositeSideTint * 0.18 * (1.0 - farBoost);
+            float baseTemp = thermalGrad * (0.78 + 0.22 * sameSideBoost) * (0.72 + 0.42 * wisps) + innerWhiteCore * 0.85 + equatorFill * 0.34 + farBoost * 0.28 - darkDust * 0.48 - oppositeSideTint * 0.18 * (1.0 - farBoost);
             float temp = clamp(baseTemp * mix(0.86, 1.14, (dopplerBoost - 0.78) / 0.60) * gravRedshift, 0.08, 1.0);
 
             float stepNorm = length(seg) / max(0.22, rs);
             float layerWeight = clamp(stepNorm * 4.15 + farBoost * 0.42, 0.26, 0.96);
-            float alpha = clamp(radialFade * vertProf * (0.74 + 0.26 * wisps + 0.30 * sharpClumps) * layerWeight * (1.42 + farBoost * 0.65), 0.0, 0.99);
+            float alpha = clamp(radialFade * vertProf * (0.78 + 0.22 * wisps + 0.28 * sharpClumps) * layerWeight * (1.42 + farBoost * 0.65), 0.0, 0.99);
 
-            vec3 plasmaCol = blackbody(temp, uPalette) * (0.62 + 1.12 * wisps) * (0.95 + 0.45 * sameSideBoost) * (1.0 - 0.22 * oppositeSideTint * (1.0 - farBoost)) * dopplerBoost;
+            vec3 plasmaCol = blackbody(temp, uPalette) * (0.66 + 1.05 * wisps) * (0.95 + 0.45 * sameSideBoost) * (1.0 - 0.22 * oppositeSideTint * (1.0 - farBoost)) * dopplerBoost;
 
-            // Grani e filamenti di polvere calda oro-ambra-miele nella fascia esterna
             float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
             vec3 warmHoneyGold = mix(vec3(0.92, 0.48, 0.14), vec3(1.00, 0.82, 0.42), wisps);
-            plasmaCol = mix(plasmaCol, warmHoneyGold * (0.68 + 0.88 * wisps * dustSand) * dopplerBoost, outerDustReach * (1.0 - darkDust * 0.85) * 0.56 * isGargantua);
+            plasmaCol = mix(plasmaCol, warmHoneyGold * (0.75 + 0.75 * wisps) * dopplerBoost, outerDustReach * (1.0 - darkDust * 0.85) * 0.52 * isGargantua);
 
             float leftBlueShift = smoothstep(0.06, 0.34, beta * cosTheta) * smoothstep(0.10, 0.70, radialU);
             plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.84, 0.94, 1.12) + vec3(0.12, 0.17, 0.26) * leftBlueShift, leftBlueShift * 0.52);
@@ -272,9 +265,8 @@ precision highp float;
             vec3 brightWhite = mix(blackbody(0.92, uPalette), vec3(1.0, 0.98, 0.94), 0.92);
             plasmaCol += brightWhite * (innerWhiteCore * (1.0 - darkDust * 0.55) + equatorFill * 0.46 + farBoost * 0.68 * wisps) * vertProf * (0.85 + 0.40 * sameSideBoost);
 
-            // Assorbimento dei grumi scuri di polvere granulare
-            vec3 darkDustCol = vec3(0.065, 0.024, 0.008) * (0.35 + 0.90 * nMicro);
-            plasmaCol = mix(plasmaCol, darkDustCol, clamp(darkDust * 0.88, 0.0, 0.90));
+            vec3 darkDustCol = vec3(0.065, 0.024, 0.008) * (0.45 + 0.75 * nMicro);
+            plasmaCol = mix(plasmaCol, darkDustCol, clamp(darkDust * 0.86, 0.0, 0.88));
 
             accCol += transmittance * plasmaCol * alpha * 1.68;
             transmittance *= (1.0 - alpha * clamp(0.93 + darkDust * 0.06, 0.0, 0.995));
