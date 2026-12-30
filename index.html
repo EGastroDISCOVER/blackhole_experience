@@ -126,12 +126,13 @@ precision highp float;
 
 
 // ==================== [BLOCCO BH-02B] BUCO NERO + PIANETA DI MILLER SFOCATO & TRANSITO ====================
-      uniform float uDiskScale, uShowMiller, uHasMillerTex;
+      uniform float uDiskScale, uShowMiller, uHasMillerTex, uPortraitOffset;
       uniform sampler2D uMillerTex;
 
       void main() {
         float cr = cos(uRoll), sr = sin(uRoll);
         vec2 rotUv = vec2(vUv.x * uAspect * cr - vUv.y * sr, vUv.x * uAspect * sr + vUv.y * cr);
+        rotUv.y -= uPortraitOffset;
         float camDist = 12.2 / max(0.2, uZoom);
         vec3 ro = vec3(0.0, sin(uTilt) * camDist, cos(uTilt) * camDist);
         vec3 fwd = normalize(-ro);
@@ -158,14 +159,14 @@ precision highp float;
         float h2 = dot(L, L);
         float viewSide = sign(uTilt + 0.0001), zoomDarkness = smoothstep(0.90, 1.65, uZoom);
 
-        for (int i = 0; i < 110; i++) {
+        for (int i = 0; i < 76; i++) {
           float r = length(pos);
           if (r <= rs * 1.01) { captured = true; break; }
-          if (r > 24.0 && dot(pos, vel) > 0.0) break;
+          if (r > 23.0 && dot(pos, vel) > 0.0) break;
 
           float rScaled = r / max(0.25, rs);
-          float dLam = clamp(0.024 * rScaled * rScaled * rs, 0.012 * rs, 0.50);
-          dLam = min(dLam, max(0.009 * rs, (abs(pos.y) + 0.02 * rs) / max(0.16, abs(vel.y)) * 0.48));
+          float dLam = clamp(0.036 * rScaled * rScaled * rs, 0.018 * rs, 0.72);
+          dLam = min(dLam, max(0.013 * rs, (abs(pos.y) + 0.025 * rs) / max(0.16, abs(vel.y)) * 0.52));
 
           float r2 = r * r, r5 = r2 * r2 * r;
           vec3 acc = (-1.5 * rs * h2 / max(0.0001, r5)) * pos;
@@ -432,18 +433,18 @@ precision highp float;
 
     const topBar = document.createElement('div');
     topBar.id = 'bhTopBar';
-    topBar.style.cssText = 'position:fixed;top:12px;left:12px;right:12px;z-index:4;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;pointer-events:none;';
+    topBar.style.cssText = 'position:fixed;top:10px;left:10px;right:10px;z-index:4;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;pointer-events:none;flex-wrap:wrap;';
     topBar.innerHTML = `
-      <div id="bhSelectWrap" style="display:flex;flex-direction:column;gap:4px;pointer-events:auto;max-width:calc(100vw - 235px);">
-        <select id="bhTypeSelect" style="width:100%;padding:7px 9px;border-radius:11px;border:1px solid rgba(212,175,55,0.65);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:10px;font-weight:800;cursor:pointer;outline:none;box-shadow:0 4px 16px rgba(0,0,0,0.5);">
+      <div id="bhSelectWrap" style="display:flex;flex-direction:column;gap:4px;pointer-events:auto;flex:1 1 180px;min-width:140px;max-width:340px;">
+        <select id="bhTypeSelect" style="width:100%;padding:6px 8px;border-radius:10px;border:1px solid rgba(212,175,55,0.65);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:10px;font-weight:800;cursor:pointer;outline:none;box-shadow:0 4px 16px rgba(0,0,0,0.5);">
           ${BH_CATALOG.map((b, i) => `<option value="${i}" style="background:#050914;color:#f8fafc;">⚫ ${b.name}</option>`).join('')}
         </select>
         <div id="bhSubBadge" style="font-family:Orbitron,sans-serif;font-size:8.5px;font-weight:700;color:#7dd3fc;padding:2px 6px;border-radius:6px;background:rgba(5,9,20,0.65);backdrop-filter:blur(6px);width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
       </div>
-      <div style="display:flex;align-items:center;gap:4px;pointer-events:auto;flex-shrink:0;">
-        <button id="bhProfileBtn" type="button" title="Vista di profilo (0°)" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(56,189,248,0.55);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#7dd3fc;font-family:Orbitron,sans-serif;font-size:9.5px;font-weight:800;cursor:pointer;">👁️ Profilo</button>
-        <button id="bhResetViewBtn" type="button" title="Ripristina inquadratura" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(212,175,55,0.55);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:9.5px;font-weight:800;cursor:pointer;">⊕ Reset</button>
-        <button id="bhInfoOpenBtn" type="button" title="Scheda scientifica" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(56,189,248,0.75);background:rgba(14,116,144,0.35);backdrop-filter:blur(10px);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:9.5px;font-weight:800;cursor:pointer;">ℹ️ Info</button>
+      <div style="display:flex;align-items:center;gap:4px;pointer-events:auto;flex-shrink:0;margin-left:auto;">
+        <button id="bhProfileBtn" type="button" title="Vista di profilo (0°)" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.55);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#7dd3fc;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">👁️ Profilo</button>
+        <button id="bhResetViewBtn" type="button" title="Ripristina inquadratura" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(212,175,55,0.55);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">⊕ Reset</button>
+        <button id="bhInfoOpenBtn" type="button" title="Scheda scientifica" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.75);background:rgba(14,116,144,0.35);backdrop-filter:blur(10px);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">ℹ️ Info</button>
         <button id="bhPureBtn" type="button" title="Nascondi scritte e badge" style="${roundBtnBase}${styleStarBtn}">${svgStar}</button>
         <button id="bhEyeBtn" type="button" title="Nascondi tutto l'HUD" style="${roundBtnBase}${styleEyeBtn}">${svgEye}</button>
         <button id="bhCloseModalBtn" type="button" title="Torna al Sistema Solare 3D" style="${roundBtnBase}${styleClsBtn}">${svgCls}</button>
@@ -451,6 +452,16 @@ precision highp float;
     `;
     wrap.appendChild(topBar);
     const topRight = topBar;
+    const rotateHint = document.createElement('div');
+    rotateHint.id = 'bhRotateHint';
+    rotateHint.style.cssText = 'display:none;position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:6;width:min(92vw,360px);padding:6px 10px;border-radius:10px;background:rgba(5,9,20,0.88);backdrop-filter:blur(10px);border:1px solid rgba(212,175,55,0.65);color:#f3e5ab;font-size:10.5px;font-weight:700;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,0.65);';
+    rotateHint.innerHTML = `<span style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">📱↻</span><span>Ruota lo schermo in orizzontale per la vista completa</span></span><button id="bhCloseRotateHint" type="button" style="background:none;border:none;color:#94a3b8;font-size:13px;font-weight:900;cursor:pointer;padding:0 2px;">✕</button>`;
+    wrap.appendChild(rotateHint);
+    let rotateHintDismissed = false;
+    rotateHint.querySelector('#bhCloseRotateHint').onclick = () => {
+      rotateHintDismissed = true;
+      rotateHint.style.display = 'none';
+    };
 
     const restoreEyeBtn = document.createElement('button');
     restoreEyeBtn.id = 'bhRestoreEyeBtn';
@@ -486,35 +497,36 @@ precision highp float;
     topRight.querySelector('#bhInfoOpenBtn').onclick = () => { renderInfoModal(); infoCard.style.display = 'flex'; };
     infoCard.onclick = e => { if (e.target === infoCard) infoCard.style.display = 'none'; };
 
+
 // ==================== [BLOCCO BH-04] CURSORI MASSA/ROTAZIONE & SETUP WEBGL + TEXTURE ENCELADO ====================
     const hud = document.createElement('div');
     hud.id = 'bhBottomHud';
-    hud.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2;width:min(calc(100vw - 24px),470px);padding:8px 12px;border-radius:14px;background:rgba(5,9,20,0.86);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,0.42);display:flex;flex-direction:column;gap:6px;';
+    hud.style.cssText = 'position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:2;width:min(calc(100vw - 16px),460px);padding:6px 9px;border-radius:12px;background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,0.42);display:flex;flex-direction:column;gap:5px;';
     hud.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-        <div id="bhPalBtns" style="display:flex;gap:4px;">
-          <button type="button" data-pal="0" style="padding:4px 8px;border-radius:7px;border:1px solid #f3e5ab;background:rgba(212,175,55,0.3);color:#f3e5ab;font-size:10px;font-weight:800;cursor:pointer;">Gargantua</button>
-          <button type="button" data-pal="1" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#fdba74;font-size:10px;font-weight:800;cursor:pointer;">NASA</button>
-          <button type="button" data-pal="2" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#7dd3fc;font-size:10px;font-weight:700;cursor:pointer;">Quasar</button>
-          <button type="button" data-pal="3" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#f9a8d4;font-size:10px;font-weight:700;cursor:pointer;">IR</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:nowrap;overflow-x:auto;">
+        <div id="bhPalBtns" style="display:flex;gap:3px;flex-shrink:0;">
+          <button type="button" data-pal="0" style="padding:3px 6px;border-radius:6px;border:1px solid #f3e5ab;background:rgba(212,175,55,0.3);color:#f3e5ab;font-size:9.5px;font-weight:800;cursor:pointer;">Gargantua</button>
+          <button type="button" data-pal="1" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#fdba74;font-size:9.5px;font-weight:800;cursor:pointer;">NASA</button>
+          <button type="button" data-pal="2" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#7dd3fc;font-size:9.5px;font-weight:700;cursor:pointer;">Quasar</button>
+          <button type="button" data-pal="3" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#f9a8d4;font-size:9.5px;font-weight:700;cursor:pointer;">IR</button>
         </div>
-        <div id="bhSpdBtns" style="display:flex;gap:4px;">
-          <button type="button" data-spd="0" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:10px;font-weight:800;cursor:pointer;">⏸</button>
-          <button type="button" data-spd="1" style="padding:4px 8px;border-radius:7px;border:1px solid #38bdf8;background:rgba(56,189,248,0.28);color:#fff;font-size:10px;font-weight:800;cursor:pointer;">1×</button>
-          <button type="button" data-spd="2.5" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:10px;font-weight:800;cursor:pointer;">2.5×</button>
+        <div id="bhSpdBtns" style="display:flex;gap:3px;flex-shrink:0;">
+          <button type="button" data-spd="0" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:9.5px;font-weight:800;cursor:pointer;">⏸</button>
+          <button type="button" data-spd="1" style="padding:3px 6px;border-radius:6px;border:1px solid #38bdf8;background:rgba(56,189,248,0.28);color:#fff;font-size:9.5px;font-weight:800;cursor:pointer;">1×</button>
+          <button type="button" data-spd="2.5" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:9.5px;font-weight:800;cursor:pointer;">2.5×</button>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;">
-        <label style="display:flex;flex-direction:column;gap:2px;font-size:10px;color:#f3e5ab;">
+        <label style="display:flex;flex-direction:column;gap:1px;font-size:9.5px;color:#f3e5ab;">
           <span style="display:flex;justify-content:space-between;"><span>Massa (Rs)</span><span id="bhMassVal">1.00×</span></span>
-          <input id="bhMassSlider" type="range" min="0.35" max="1.45" step="0.01" value="1.00" style="width:100%;accent-color:#d4af37;cursor:pointer;">
+          <input id="bhMassSlider" type="range" min="0.35" max="1.45" step="0.01" value="1.00" style="width:100%;height:14px;accent-color:#d4af37;cursor:pointer;">
         </label>
-        <label style="display:flex;flex-direction:column;gap:2px;font-size:10px;color:#7dd3fc;">
+        <label style="display:flex;flex-direction:column;gap:1px;font-size:9.5px;color:#7dd3fc;">
           <span style="display:flex;justify-content:space-between;"><span>Rotazione (a*)</span><span id="bhSpinVal">0.998</span></span>
-          <input id="bhSpinSlider" type="range" min="0.00" max="0.998" step="0.002" value="0.998" style="width:100%;accent-color:#38bdf8;cursor:pointer;">
+          <input id="bhSpinSlider" type="range" min="0.00" max="0.998" step="0.002" value="0.998" style="width:100%;height:14px;accent-color:#38bdf8;cursor:pointer;">
         </label>
       </div>
-      <div style="font-size:10px;color:#94a3b8;text-align:center;">☝️ Trascina per inclinare · Rotella/Pinch per Zoom</div>
+      <div id="bhHintLine" style="font-size:9px;color:#94a3b8;text-align:center;">☝️ Trascina · Pinch/Rotella Zoom</div>
     `;
     wrap.appendChild(hud);
     document.body.appendChild(wrap);
@@ -541,6 +553,7 @@ precision highp float;
     const uShowMillerLoc = gl.getUniformLocation(prog, 'uShowMiller');
     const uHasMillerTexLoc = gl.getUniformLocation(prog, 'uHasMillerTex');
     const uMillerTexLoc = gl.getUniformLocation(prog, 'uMillerTex');
+    const uPortraitOffsetLoc = gl.getUniformLocation(prog, 'uPortraitOffset');
 
     let hasMillerTex = 0.0;
     const millerTex = gl.createTexture();
@@ -564,7 +577,23 @@ precision highp float;
     massSlider.oninput = () => { massVal = parseFloat(massSlider.value) || 1.0; syncSliders(); };
     spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
 
+
 // ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
+    let portraitOffsetVal = 0.0;
+    const updateOrientationLayout = () => {
+      const winW = window.innerWidth, winH = window.innerHeight;
+      const isPortrait = winH > winW && winW < 900;
+      portraitOffsetVal = isPortrait ? 0.14 : 0.0;
+      const hintEl = document.getElementById('bhHintLine');
+      if (hintEl) hintEl.style.display = isPortrait ? 'none' : 'block';
+      if (rotateHint) {
+        const showHint = isPortrait && !rotateHintDismissed && !BH_STATE.cinemaMode && !BH_STATE.pureUniverse;
+        rotateHint.style.display = showHint ? 'flex' : 'none';
+      }
+    };
+    window.addEventListener('resize', updateOrientationLayout);
+    window.addEventListener('orientationchange', updateOrientationLayout);
+
     const applyPaletteUI = (palVal) => {
       gl.useProgram(prog);
       if (uPaletteLoc) gl.uniform1f(uPaletteLoc, palVal);
@@ -587,6 +616,7 @@ precision highp float;
       showBhToast(item.name, item.subIt, toastCols[item.pal] || '#f3e5ab');
     };
     selectBlackHoleType(0);
+    updateOrientationLayout();
 
     document.getElementById('bhTypeSelect').onchange = (e) => selectBlackHoleType(parseInt(e.target.value, 10) || 0);
     hud.querySelectorAll('#bhPalBtns button').forEach(b => { b.onclick = () => applyPaletteUI(parseFloat(b.getAttribute('data-pal')) || 0.0); });
@@ -610,6 +640,7 @@ precision highp float;
       pureBtn.style.background = on
         ? 'radial-gradient(circle at 30% 25%,rgba(180,83,9,0.92),rgba(5,9,20,0.96))'
         : 'radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96))';
+      updateOrientationLayout();
     };
 
     // Tasto 👁️ Occhio: nasconde completamente tutta la UI lasciando solo il buco nero a schermo intero
@@ -620,6 +651,7 @@ precision highp float;
       hud.style.display = hideAll ? 'none' : 'flex';
       bhToast.style.opacity = '0';
       restoreEyeBtn.style.display = hideAll ? 'flex' : 'none';
+      updateOrientationLayout();
     };
     topRight.querySelector('#bhEyeBtn').onclick = toggleBhCinema;
     restoreEyeBtn.onclick = toggleBhCinema;
@@ -638,7 +670,6 @@ precision highp float;
         });
       };
     });
-
     let lastX = 0, lastY = 0, dragging = false, pinchStart = 0;
     can.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
     window.addEventListener('pointermove', e => {
@@ -672,8 +703,8 @@ precision highp float;
 
       const winW = window.innerWidth, winH = window.innerHeight;
       const isMobile = Math.min(winW, winH) < 768;
-      const baseScale = isMobile ? 0.65 : 0.78;
-      const maxDim = isMobile ? 720 : 1150;
+      const baseScale = isMobile ? 0.58 : 0.78;
+      const maxDim = isMobile ? 640 : 1150;
       const longSide = Math.max(winW, winH);
       const scale = Math.min(baseScale, maxDim / Math.max(1, longSide));
       const cw = Math.max(100, Math.round(winW * scale)), ch = Math.max(100, Math.round(winH * scale));
@@ -690,6 +721,7 @@ precision highp float;
       if (uDiskScaleLoc) gl.uniform1f(uDiskScaleLoc, diskScaleVal);
       if (uShowMillerLoc) gl.uniform1f(uShowMillerLoc, showMillerVal);
       if (uHasMillerTexLoc) gl.uniform1f(uHasMillerTexLoc, hasMillerTex);
+      if (uPortraitOffsetLoc) gl.uniform1f(uPortraitOffsetLoc, portraitOffsetVal);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, millerTex);
       if (uMillerTexLoc) gl.uniform1i(uMillerTexLoc, 0);
