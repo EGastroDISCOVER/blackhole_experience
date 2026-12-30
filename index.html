@@ -347,7 +347,7 @@ precision highp float;
             float alpha = clamp(radialFade * vertProf * (0.84 + 0.16 * wisps + 0.34 * granularNebula + 0.28 * innerCoreMask) * layerWeight * (1.58 + farBoost * 0.60), 0.0, 0.995);
 
             vec3 plasmaCol = blackbody(temp, uPalette) * (0.64 + 1.02 * wisps) * (1.0 - darkDust * 0.88) * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
-// ==================== [BLOCCO BH-02B — PARTE 5A DI 5: GARGANTUA & TRANSIZIONE DORATA] ====================
+// ==================== [BLOCCO BH-02B — PARTE 5A DI 5: GARGANTUA & OPACITÀ DISCO SUPERIORE] ====================
             float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
             float backSideMask = smoothstep(0.35 * rs, -0.45 * rs, dot(hit, normalize(ro)));
             float nearHorizonWrap = smoothstep(rInner * 1.55, rInner * 0.98, rXZ) * backSideMask;
@@ -390,14 +390,18 @@ precision highp float;
             float tightWhiteMask = innerCoreMask * (1.0 - smoothstep(0.01, 0.11, radialU));
             plasmaCol += brightWhite * (innerWhiteCore * 0.34 * tightWhiteMask + equatorFill * 0.09 * clumpLuminance * tightWhiteMask) * (1.0 - smoothDust * 0.78) * vertProf * (0.85 + 0.30 * sameSideBoost);
 
-            accCol += transmittance * plasmaCol * alpha * 1.56;
-            float alphaAtten = alpha * clamp(0.96 + smoothDust * 0.038 + innerCoreMask * 0.03, 0.0, 0.998);
+            // Rende OPACO il disco superiore nella fascia interna davanti all'ombra, impedendo al nero dietro di trasparire
+            float isFrontDisk = smoothstep(-0.05 * rs, 0.35 * rs, dot(hit, normalize(ro)));
+            float frontInnerSeal = isFrontDisk * (1.0 - smoothstep(0.06, 0.22, radialU)) * vertProf;
+            float effectiveAlpha = max(alpha, frontInnerSeal * 0.98);
+
+            accCol += transmittance * plasmaCol * effectiveAlpha * 1.56;
+            float alphaAtten = clamp(max(alpha * (0.96 + smoothDust * 0.038 + innerCoreMask * 0.03), frontInnerSeal * 0.995), 0.0, 0.999);
             transmittance *= (1.0 - alphaAtten);
-            if (dot(hit, normalize(ro)) > 0.25 * rs) frontTransmittance *= (1.0 - alphaAtten);
+            if (dot(hit, normalize(ro)) > 0.0) frontTransmittance *= (1.0 - alphaAtten * isFrontDisk);
             if (transmittance < 0.005) break;
           }
-
-// ==================== [BLOCCO BH-02B — PARTE 5B DI 5: GETTI, COPERTURA TOTALE FASCIA NERA & CHIUSURA] ====================
+// ==================== [BLOCCO BH-02B — PARTE 5B DI 5: GETTI, ANELLO FOTONICO SOTTILE & CHIUSURA] ====================
           if (uShowJet > 0.5) {
             float sameHemi = step(0.0, hit.y * ro.y), topDownOpen = smoothstep(0.38, 0.92, abs(uTilt)) * sameHemi;
             float jetOriginMask = mix(smoothstep(rs * 2.50, rs * 2.74, length(L)), 1.0, topDownOpen);
@@ -432,20 +436,27 @@ precision highp float;
         float impactB = length(L), bCrit = 2.5980762 * rs;
         float frontDiskOcclude = smoothstep(0.05, 0.65, clamp(frontTransmittance, 0.0, 1.0));
 
-        // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco
+        // Anello fotonico sottile e naturale (ripristinato allo spessore originale, coperto dal disco e dai getti davanti)
+        if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
+          float dB = impactB - bCrit;
+          float softWhiteCore = exp(-pow(dB / max(0.022, 0.044 * uMass), 2.0));
+          float softWhiteFeather = exp(-pow(dB / max(0.048, 0.095 * uMass), 2.0));
+          accCol += whiteCoreTint * (softWhiteCore * 1.65 + softWhiteFeather * 0.55) * frontDiskOcclude;
+        }
+
+        // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco + bagliore ripristinato
         if (!captured && !hitMiller) {
           float bExcess = impactB - bCrit;
-          if (bExcess > -0.05 * rs && bExcess < 0.78 * rs) {
-            float bSafe = max(0.0, bExcess);
+          if (bExcess > 0.01 * rs && bExcess < 0.78 * rs) {
             float sAng = atan(rotUv.y, rotUv.x) * viewSide;
             float spinSpeed = uTime * (1.15 + 0.95 * uSpin);
-            float logDist = log(max(0.025, bSafe / max(0.1, rs)));
+            float logDist = log(max(0.025, bExcess / max(0.1, rs)));
             float streak1 = 0.5 + 0.5 * sin(sAng * 3.0 + logDist * 7.5 + spinSpeed);
             float streak2 = 0.5 + 0.5 * sin(sAng * 5.0 + logDist * 11.5 + spinSpeed * 1.35 + 1.2);
             float tidalNoise = fastNoise3(vec3(cos(sAng + spinSpeed * 0.45) * 2.3, sin(sAng + spinSpeed * 0.45) * 2.3, logDist * 3.6 + uTime * 0.65));
             float spaghettiBeam = pow(max(0.0001, streak1 * 0.60 + streak2 * 0.40), 2.6) * smoothstep(0.28, 0.85, tidalNoise);
-            float tidalMask = smoothstep(-0.02 * rs, 0.08 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
-            float spaghettiGlow = exp(-pow(bSafe / max(0.08, 0.24 * uMass), 2.0));
+            float tidalMask = smoothstep(0.015 * rs, 0.08 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
+            float spaghettiGlow = exp(-pow(bExcess / max(0.08, 0.24 * uMass), 2.0)) * smoothstep(0.0, 0.05 * rs, bExcess);
             accCol += (mix(goldRadiantTint, whiteCoreTint, 0.62) * spaghettiBeam * tidalMask * 1.45 + goldRadiantTint * spaghettiGlow * 0.72) * transmittance;
           }
 
@@ -458,25 +469,6 @@ precision highp float;
           float ambientSpaceGlow = exp(-screenR * 1.45) * outsideShadow;
           vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
           accCol += radiantMistCol * ambientSpaceGlow * 0.28 * frontDiskOcclude;
-        }
-
-        // COPERTURA TOTALE DIRETTA SOPRA LA STRISCIA NERA (da dB = -0.02*rs fino a +0.45*rs)
-        if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
-          float dB = impactB - bCrit;
-
-          // 1. Sigilla l'ombra interna (dB < 0) per avere un bordo interno netto e pulito
-          float innerShadowCut = (1.0 - smoothstep(-0.025 * rs, 0.015 * rs, dB)) * frontDiskOcclude;
-          accCol = mix(accCol, vec3(0.0), innerShadowCut);
-
-          // 2. Fascia coprente larga bianco-oro che dipinge SOPRA tutta la striscia nera tra anello e disco
-          float coverBridge = smoothstep(-0.015 * rs, 0.045 * rs, dB) * (1.0 - smoothstep(0.16 * rs, 0.46 * rs, dB));
-          float ringCore = exp(-pow((dB - 0.025 * rs) / max(0.035, 0.055 * uMass), 2.0));
-          float ringWide = exp(-pow((dB - 0.11 * rs) / max(0.095, 0.165 * uMass), 2.0));
-
-          vec3 coverColor = mix(goldRadiantTint, whiteCoreTint, clamp(ringCore * 1.2 + coverBridge * 0.45, 0.0, 1.0));
-          // Sovrascrive e riempie completamente qualsiasi buco scuro nella fascia
-          accCol = mix(accCol, max(accCol, coverColor * 1.45), coverBridge * frontDiskOcclude);
-          accCol += (whiteCoreTint * ringCore * 1.35 + goldRadiantTint * ringWide * 0.95) * frontDiskOcclude;
         }
 
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
