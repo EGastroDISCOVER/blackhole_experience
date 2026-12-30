@@ -391,7 +391,6 @@ precision highp float;
       }
     ];
 // ==================== [BLOCCO BH-03B] UI EGASTRO, PULSANTI STELLA/OCCHIO/CHIUDI & SCHEDA INFO ====================
-// ==================== [BLOCCO BH-03B] UI EGASTRO, PULSANTI STELLA/OCCHIO/CHIUDI & SCHEDA INFO ====================
     let curIdx = 0;
     const wrap = document.createElement('div');
     wrap.id = 'egastro-bh-3d-modal';
@@ -454,12 +453,11 @@ precision highp float;
     `;
     wrap.appendChild(topBar);
     const topRight = topBar;
-
     const restoreEyeBtn = document.createElement('button');
     restoreEyeBtn.id = 'bhRestoreEyeBtn';
     restoreEyeBtn.type = 'button';
     restoreEyeBtn.title = 'Mostra HUD';
-    restoreEyeBtn.style.cssText = `display:none;position:fixed;top:12px;right:12px;z-index:20;${roundBtnBase}${styleEyeBtn}`;
+    restoreEyeBtn.style.cssText = `position:fixed;top:10px;right:10px;z-index:20;${roundBtnBase}${styleEyeBtn}display:none;`;
     restoreEyeBtn.innerHTML = svgEye;
     wrap.appendChild(restoreEyeBtn);
 
@@ -488,8 +486,6 @@ precision highp float;
     renderInfoModal();
     topRight.querySelector('#bhInfoOpenBtn').onclick = () => { renderInfoModal(); infoCard.style.display = 'flex'; };
     infoCard.onclick = e => { if (e.target === infoCard) infoCard.style.display = 'none'; };
-
-
 
 // ==================== [BLOCCO BH-04] CURSORI MASSA/ROTAZIONE & SETUP WEBGL + TEXTURE ENCELADO ====================
     const hud = document.createElement('div');
@@ -570,9 +566,15 @@ precision highp float;
     spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
 // ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
     let lastOrientationPortrait = null;
+    const isPortraitScreen = () => {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.type === 'string') {
+        return window.screen.orientation.type.startsWith('portrait');
+      }
+      return window.innerHeight > window.innerWidth;
+    };
+
     const updateOrientationLayout = (forceApply = false) => {
-      const winW = window.innerWidth, winH = window.innerHeight;
-      const isPortrait = winH > winW && winW < 900;
+      const isPortrait = isPortraitScreen();
       const hintEl = document.getElementById('bhHintLine');
       if (hintEl) hintEl.style.display = isPortrait ? 'none' : 'block';
       if (forceApply || lastOrientationPortrait !== isPortrait) {
@@ -582,7 +584,10 @@ precision highp float;
       }
     };
     window.addEventListener('resize', () => updateOrientationLayout(false));
-    window.addEventListener('orientationchange', () => updateOrientationLayout(false));
+    window.addEventListener('orientationchange', () => setTimeout(() => updateOrientationLayout(true), 60));
+    if (window.screen && window.screen.orientation) {
+      window.screen.orientation.addEventListener('change', () => updateOrientationLayout(true));
+    }
 
     const applyPaletteUI = (palVal) => {
       gl.useProgram(prog);
@@ -598,9 +603,10 @@ precision highp float;
       curIdx = idx;
       const item = BH_CATALOG[curIdx];
       document.getElementById('bhSubBadge').textContent = item.subIt;
-      tiltDeg = item.tilt; rollDeg = item.roll; spinVal = item.spin; massVal = item.mass;
+      tiltDeg = item.tilt; rollDeg = item.roll; spinVal = item.spin;
       diskScaleVal = item.diskScale || 1.0;
       showMillerVal = item.miller ? 1.0 : 0.0;
+      massVal = isPortraitScreen() ? 0.35 : 0.90;
       syncSliders(); applyPaletteUI(item.pal);
       const toastCols = ['#f3e5ab', '#fb923c', '#38bdf8', '#f472b6'];
       showBhToast(item.name, item.subIt, toastCols[item.pal] || '#f3e5ab');
@@ -608,10 +614,7 @@ precision highp float;
     selectBlackHoleType(0);
     updateOrientationLayout(true);
 
-    document.getElementById('bhTypeSelect').onchange = (e) => {
-      selectBlackHoleType(parseInt(e.target.value, 10) || 0);
-      updateOrientationLayout(true);
-    };
+    document.getElementById('bhTypeSelect').onchange = (e) => selectBlackHoleType(parseInt(e.target.value, 10) || 0);
     hud.querySelectorAll('#bhPalBtns button').forEach(b => { b.onclick = () => applyPaletteUI(parseFloat(b.getAttribute('data-pal')) || 0.0); });
 
     topRight.querySelector('#bhProfileBtn').onclick = () => { tiltDeg = 0.0; rollDeg = 0.0; };
