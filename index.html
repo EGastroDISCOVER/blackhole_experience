@@ -125,6 +125,67 @@ precision highp float;
         }
         return sky;
       }
+// ==================== [BLOCCO BH-02C] OTTICA SOLAR 3D: AUTO-ESPOSIZIONE BUIO DA VICINO & SFOCATURA STELLE ====================
+      vec3 evalSolar3dBgSky(vec3 dir, float glowMask, float pal, float nearScale) {
+        // 1. Curva sigmoide continua vicinanza (0 = lontano nitido, 1 = vicino buio + bokeh)
+        float rawClose = clamp((nearScale - 0.56) / 0.88, 0.0, 1.0);
+        float closeupFade = rawClose * rawClose * (3.0 - 2.0 * rawClose);
+        float farRecovery = 1.0 - closeupFade;
+
+        // 2. Piano galattico inclinato + fessura oscura di polvere (stile Via Lattea Solar 3D)
+        float band = dot(dir, normalize(vec3(-0.32, 0.44, 0.84)));
+        float galPlane = exp(-band * band * 15.0);
+        float galBulge = exp(-band * band * 6.5) * smoothstep(-0.3, 0.85, dir.x * 0.6 + dir.z * 0.8);
+        float nNeb1 = fastNoise3(dir * 3.8 + vec3(1.2, 0.5, 2.1));
+        float nNeb2 = fastNoise3(dir * 9.5 - vec3(0.4, 1.7, 0.9));
+        float dustRift = smoothstep(0.42, 0.72, nNeb2) * exp(-band * band * 42.0);
+
+        vec3 baseSpace = vec3(0.002, 0.003, 0.008) * (1.0 - closeupFade * 0.85);
+        vec3 mwArmBlue = vec3(0.045, 0.085, 0.175) * galPlane * (0.45 + 0.75 * nNeb1);
+        vec3 mwBulgeGold = vec3(0.165, 0.125, 0.068) * galBulge * (0.50 + 0.65 * nNeb1);
+        vec3 mwNebula = (mwArmBlue + mwBulgeGold) * (1.0 - dustRift * 0.62);
+
+        if (pal > 2.5) mwNebula *= vec3(1.22, 0.88, 1.06);
+        else if (pal > 1.5) mwNebula *= vec3(0.86, 1.02, 1.24);
+
+        // Auto-esposizione: da vicino il bagliore del buco nero oscura il fondo cielo; da lontano la Via Lattea emerge brillante
+        float skyExposure = mix(1.38, 0.03, closeupFade);
+        vec3 col = baseSpace + mwNebula * skyExposure;
+
+        // 3. Campo stellare multi-spettrale con sfocatura ottica (DOF) e conservazione dell'energia
+        float sProj = max(0.08, abs(dir.y) + 0.35);
+        vec2 uvA = (dir.xz / sProj) * 28.0 + vec2(dir.y * 11.0);
+        vec2 cellA = floor(uvA), fA = fract(uvA) - 0.5;
+        float hA = hash21(cellA);
+        if (hA > 0.84) {
+          float sizeNormA = clamp((hA - 0.84) / 0.16, 0.0, 1.0);
+          float blurA = clamp(0.06 + closeupFade * (0.86 + sizeNormA * 0.08), 0.0, 1.0);
+          float sharpA = mix(24.0, 3.2, blurA);
+          float d2A = dot(fA, fA);
+          float coreA = exp(-d2A * sharpA) * mix(1.05, 0.24, blurA);
+          float haloA = exp(-d2A * mix(7.5, 2.2, blurA)) * (0.28 + galPlane * 0.42) * (1.0 - blurA * 0.60);
+          float brightKeepA = smoothstep(0.55, 0.98, sizeNormA);
+          float expStarA = mix(1.25 + galPlane * 0.35, brightKeepA * 0.08, closeupFade);
+          vec3 tintA = mix(vec3(0.58, 0.84, 1.0), vec3(1.0, 0.88, 0.58), galBulge * 0.55);
+          col += tintA * (coreA + haloA) * expStarA * (1.0 - glowMask * 0.55);
+        }
+
+        // Secondo strato di stelle fini di profondità (visibili e nitide allontanandosi, sfocate e spente da vicino)
+        vec3 pStar = floor(dir * 210.0);
+        float hB = hash21(pStar.xy + pStar.z * 37.0);
+        if (hB > 0.968) {
+          vec3 fB = fract(dir * 210.0) - 0.5;
+          float sizeNormB = clamp((hB - 0.968) / 0.032, 0.0, 1.0);
+          float blurB = clamp(0.04 + closeupFade * 0.92, 0.0, 1.0);
+          float d2B = dot(fB, fB);
+          float starB = exp(-d2B * mix(28.0, 3.5, blurB)) * mix(1.0, 0.18, blurB);
+          float expStarB = mix(1.30 + galPlane * 0.40, 0.0, closeupFade);
+          vec3 tintB = hB > 0.990 ? vec3(0.66, 0.88, 1.0) : (hB > 0.980 ? vec3(1.0, 0.96, 0.88) : vec3(1.0, 0.82, 0.52));
+          col += tintB * starB * expStarB * (1.0 - glowMask * 0.65);
+        }
+
+        return col;
+      }
 
 
 // ==================== [BLOCCO BH-02B] BUCO NERO + PIANETA DI MILLER SFOCATO & TRANSITO ====================
@@ -381,8 +442,9 @@ precision highp float;
             accCol += mix(goldRadiantTint, whiteCoreTint, 0.72) * beam * suctionMask * 1.55 * (0.35 + 0.65 * transmittance);
           }
 
-          accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette);
-          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.26 * (0.25 + 0.75 * transmittance);
+          float closeSkyDim = smoothstep(0.56, 1.44, nearScale);
+          accCol += transmittance * evalSolar3dBgSky(normalize(vel), exp(-screenR * 1.25), uPalette, nearScale);
+          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.26 * (1.0 - closeSkyDim * 0.90) * (0.25 + 0.75 * transmittance);
         }
 
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
@@ -391,67 +453,6 @@ precision highp float;
         gl_FragColor = vec4(clamp(accCol * vig + dither, 0.0, 1.0), 1.0);
       }
     `;
-// ==================== [BLOCCO BH-02C] OTTICA SOLAR 3D: AUTO-ESPOSIZIONE BUIO DA VICINO & SFOCATURA STELLE ====================
-      vec3 evalSolar3dBgSky(vec3 dir, float glowMask, float pal, float nearScale) {
-        // 1. Curva sigmoide continua vicinanza (0 = lontano nitido, 1 = vicino buio + bokeh)
-        float rawClose = clamp((nearScale - 0.56) / 0.88, 0.0, 1.0);
-        float closeupFade = rawClose * rawClose * (3.0 - 2.0 * rawClose);
-        float farRecovery = 1.0 - closeupFade;
-
-        // 2. Piano galattico inclinato + fessura oscura di polvere (stile Via Lattea Solar 3D)
-        float band = dot(dir, normalize(vec3(-0.32, 0.44, 0.84)));
-        float galPlane = exp(-band * band * 15.0);
-        float galBulge = exp(-band * band * 6.5) * smoothstep(-0.3, 0.85, dir.x * 0.6 + dir.z * 0.8);
-        float nNeb1 = fastNoise3(dir * 3.8 + vec3(1.2, 0.5, 2.1));
-        float nNeb2 = fastNoise3(dir * 9.5 - vec3(0.4, 1.7, 0.9));
-        float dustRift = smoothstep(0.42, 0.72, nNeb2) * exp(-band * band * 42.0);
-
-        vec3 baseSpace = vec3(0.002, 0.003, 0.008) * (1.0 - closeupFade * 0.85);
-        vec3 mwArmBlue = vec3(0.045, 0.085, 0.175) * galPlane * (0.45 + 0.75 * nNeb1);
-        vec3 mwBulgeGold = vec3(0.165, 0.125, 0.068) * galBulge * (0.50 + 0.65 * nNeb1);
-        vec3 mwNebula = (mwArmBlue + mwBulgeGold) * (1.0 - dustRift * 0.62);
-
-        if (pal > 2.5) mwNebula *= vec3(1.22, 0.88, 1.06);
-        else if (pal > 1.5) mwNebula *= vec3(0.86, 1.02, 1.24);
-
-        // Auto-esposizione: da vicino il bagliore del buco nero oscura il fondo cielo; da lontano la Via Lattea emerge brillante
-        float skyExposure = mix(1.38, 0.03, closeupFade);
-        vec3 col = baseSpace + mwNebula * skyExposure;
-
-        // 3. Campo stellare multi-spettrale con sfocatura ottica (DOF) e conservazione dell'energia
-        float sProj = max(0.08, abs(dir.y) + 0.35);
-        vec2 uvA = (dir.xz / sProj) * 28.0 + vec2(dir.y * 11.0);
-        vec2 cellA = floor(uvA), fA = fract(uvA) - 0.5;
-        float hA = hash21(cellA);
-        if (hA > 0.84) {
-          float sizeNormA = clamp((hA - 0.84) / 0.16, 0.0, 1.0);
-          float blurA = clamp(0.06 + closeupFade * (0.86 + sizeNormA * 0.08), 0.0, 1.0);
-          float sharpA = mix(24.0, 3.2, blurA);
-          float d2A = dot(fA, fA);
-          float coreA = exp(-d2A * sharpA) * mix(1.05, 0.24, blurA);
-          float haloA = exp(-d2A * mix(7.5, 2.2, blurA)) * (0.28 + galPlane * 0.42) * (1.0 - blurA * 0.60);
-          float brightKeepA = smoothstep(0.55, 0.98, sizeNormA);
-          float expStarA = mix(1.25 + galPlane * 0.35, brightKeepA * 0.08, closeupFade);
-          vec3 tintA = mix(vec3(0.58, 0.84, 1.0), vec3(1.0, 0.88, 0.58), galBulge * 0.55);
-          col += tintA * (coreA + haloA) * expStarA * (1.0 - glowMask * 0.55);
-        }
-
-        // Secondo strato di stelle fini di profondità (visibili e nitide allontanandosi, sfocate e spente da vicino)
-        vec3 pStar = floor(dir * 210.0);
-        float hB = hash21(pStar.xy + pStar.z * 37.0);
-        if (hB > 0.968) {
-          vec3 fB = fract(dir * 210.0) - 0.5;
-          float sizeNormB = clamp((hB - 0.968) / 0.032, 0.0, 1.0);
-          float blurB = clamp(0.04 + closeupFade * 0.92, 0.0, 1.0);
-          float d2B = dot(fB, fB);
-          float starB = exp(-d2B * mix(28.0, 3.5, blurB)) * mix(1.0, 0.18, blurB);
-          float expStarB = mix(1.30 + galPlane * 0.40, 0.0, closeupFade);
-          vec3 tintB = hB > 0.990 ? vec3(0.66, 0.88, 1.0) : (hB > 0.980 ? vec3(1.0, 0.96, 0.88) : vec3(1.0, 0.82, 0.52));
-          col += tintB * starB * expStarB * (1.0 - glowMask * 0.65);
-        }
-
-        return col;
-      }
 
 // ==================== [BLOCCO BH-03A] CATALOGO BUCHI NERI (POSIZIONE UNIFORME, PROPORZIONI REALI & MILLER) ====================
     const BH_CATALOG = [
