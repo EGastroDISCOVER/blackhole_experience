@@ -159,8 +159,9 @@ precision highp float;
         vec3 L = cross(pos, vel);
         float h2 = dot(L, L);
         float viewSide = sign(uTilt + 0.0001), zoomDarkness = smoothstep(0.90, 1.65, uZoom);
-        float nearScale = clamp(uZoom * max(0.35, uMass), 0.35, 1.15);
+        float nearScale = clamp(uZoom * max(0.35, uMass), 0.35, 1.65);
         float farBoost = 1.0 - smoothstep(0.35, 0.95, nearScale);
+        float closeUpMask = smoothstep(0.68, 1.38, nearScale);
 
         for (int i = 0; i < 110; i++) {
           float r = length(pos);
@@ -202,19 +203,22 @@ precision highp float;
 
             float dustGrain = fastNoise3(vec3(cos(swirl) * 1.65, sin(swirl) * 1.65, tightRings * 0.18 + hit.y * 2.0));
             float dustFine = fastNoise3(vec3(cos(swirl * 2.0) * 3.8, sin(swirl * 2.0) * 3.8, tightRings * 0.45 - hit.y * 5.0));
+            float dustClump = fastNoise3(vec3(cos(swirl * 3.0) * 5.2, sin(swirl * 3.0) * 5.2, tightRings * 0.65 + hit.y * 7.5));
 
             float warp = (dustGrain - 0.5) * 2.1;
             float ring1 = 0.5 + 0.5 * sin(tightRings * 1.25 + warp), ring2 = 0.5 + 0.5 * cos(tightRings * 2.25 + warp * 1.1);
             float clumps = smoothstep(0.12, 0.88, dustGrain + sin(phase * 2.0 + dustGrain * 1.8) * 0.12);
             float wisps = smoothstep(0.08, 0.92, (ring1 * 0.55 + ring2 * 0.25) * (0.58 + 0.72 * clumps) + dustGrain * 0.30);
 
-            float yJagged = hit.y + (dustGrain - 0.5) * 0.075 * uMass + (dustFine - 0.5) * 0.04 * uMass;
+            float yJagged = hit.y + (dustGrain - 0.5) * 0.095 * uMass + (dustFine - 0.5) * 0.055 * uMass + (dustClump - 0.5) * 0.035 * uMass * closeUpMask;
             float vertNorm = abs(yJagged) / max(0.01, halfH * (0.78 + 0.42 * dustGrain));
             float vertProf = crossedPlane ? 1.0 : exp(-vertNorm * vertNorm * mix(1.45, 2.15, 1.0 - farBoost));
 
-            float dustBelt = smoothstep(0.09, 0.56, radialU) * exp(-pow(yJagged / max(0.01, halfH * 0.30), 2.0));
-            float darkDustRaw = dustBelt * smoothstep(0.28, 0.78, (1.0 - dustGrain) * 0.55 + (1.0 - dustFine) * 0.45) * (0.42 + 0.48 * exp(-pow(uTilt * 3.2, 2.0)));
-            float darkDust = clamp(darkDustRaw * smoothstep(0.65, 1.05, nearScale), 0.0, 0.50);
+            float irregularBand = yJagged + (dustGrain - 0.5) * halfH * 0.55 * closeUpMask;
+            float dustBelt = smoothstep(0.06, 0.62, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.26 + 0.18 * dustFine)), 2.0));
+            float dirtyMatter = smoothstep(0.32, 0.82, (1.0 - dustGrain) * 0.42 + (1.0 - dustFine) * 0.36 + (1.0 - dustClump) * 0.22);
+            float darkDustRaw = dustBelt * dirtyMatter * (0.52 + 0.58 * exp(-pow(uTilt * 2.6, 2.0)));
+            float darkDust = clamp(darkDustRaw * closeUpMask, 0.0, 0.78);
 
             float beta = clamp(sqrt(0.5 * rs / max(rXZ, rs * 1.02)) * (0.85 + 0.28 * uSpin), 0.08, 0.78);
             float cosTheta = dot(normalize(vec3(hit.z, 0.0, -hit.x) + vec3(1e-5, 0.0, 0.0)), -rd);
@@ -225,22 +229,22 @@ precision highp float;
             float sameSideBoost = smoothstep(-0.12, 0.22, screenSide), oppositeSideTint = smoothstep(0.08, -0.25, screenSide);
             float hotDist = (rXZ - (rInner + 0.08 * uMass)) / max(0.05, 0.34 * uMass);
             float innerWhiteCore = exp(-hotDist * hotDist) * (0.58 + 0.36 * sameSideBoost);
-            float equatorFill = exp(-pow(hit.y / max(0.012, halfH * 0.45), 2.0)) * (0.35 + 0.65 * farBoost);
+            float equatorFill = exp(-pow(hit.y / max(0.012, halfH * 0.45), 2.0)) * (0.35 + 0.65 * farBoost) * (1.0 - closeUpMask * 0.85);
 
-            float baseTemp = pow(max(0.001, 1.0 - radialU), 0.76) * (0.78 + 0.22 * sameSideBoost) + wisps * 0.18 + innerWhiteCore + equatorFill * 0.42 + farBoost * 0.35 - darkDust * 0.30 - oppositeSideTint * 0.22 * (1.0 - farBoost);
+            float baseTemp = pow(max(0.001, 1.0 - radialU), 0.76) * (0.78 + 0.22 * sameSideBoost) + wisps * 0.18 + innerWhiteCore + equatorFill * 0.42 + farBoost * 0.35 - darkDust * 0.48 - oppositeSideTint * 0.22 * (1.0 - farBoost);
             float temp = clamp(baseTemp * mix(0.88, 1.12, (dopplerGentle - 0.82) / 0.50) * gravRedshift, 0.0, 1.0);
             float stepNorm = dLam / max(0.22, rs);
             float layerWeight = crossedPlane ? 1.0 : clamp(stepNorm * 3.4 + farBoost * 0.45, 0.28, 0.92);
             float alpha = clamp(radialFade * vertProf * (0.86 + 0.14 * wisps) * layerWeight * (1.35 + farBoost * 0.65), 0.0, 0.99);
 
-            vec3 plasmaCol = blackbody(temp, uPalette) * (0.78 + 0.78 * wisps) * (1.0 - darkDust * 0.68) * (0.96 + 0.48 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
+            vec3 plasmaCol = blackbody(temp, uPalette) * (0.78 + 0.78 * wisps) * (1.0 - darkDust * 0.82) * (0.96 + 0.48 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
             float leftBlueShift = smoothstep(0.08, 0.32, beta * cosTheta) * smoothstep(0.15, 0.65, radialU);
             plasmaCol = mix(plasmaCol, plasmaCol * vec3(0.88, 0.95, 1.08) + vec3(0.10, 0.14, 0.22) * leftBlueShift, leftBlueShift * 0.45);
             vec3 brightWhite = mix(blackbody(0.90, uPalette), vec3(1.0, 0.98, 0.93), 0.92);
-            plasmaCol += brightWhite * (innerWhiteCore + equatorFill * 0.55 + farBoost * 0.65 * (0.65 + 0.35 * wisps)) * vertProf * (0.85 + 0.40 * sameSideBoost);
+            plasmaCol += brightWhite * (innerWhiteCore * (1.0 - darkDust * 0.65) + equatorFill * 0.55 + farBoost * 0.65 * (0.65 + 0.35 * wisps)) * vertProf * (0.85 + 0.40 * sameSideBoost);
 
             accCol += transmittance * plasmaCol * alpha * 1.65;
-            transmittance *= (1.0 - alpha * (0.92 + farBoost * 0.07));
+            transmittance *= (1.0 - alpha * (0.92 + darkDust * 0.06 + farBoost * 0.07));
             if (transmittance < 0.01) break;
           }
           if (uShowMiller > 0.5 && !hitMiller) {
