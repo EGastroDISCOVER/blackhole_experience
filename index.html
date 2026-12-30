@@ -62,30 +62,27 @@
 
     const FS_BH = `
 precision highp float;
+precision highp int;
       varying vec2 vUv;
       uniform float uTime, uTilt, uRoll, uZoom, uAspect, uPalette, uSpin, uMass;
 
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
+      highp float hash21(highp vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
       }
 
-      float hash31(vec3 p) {
-        p = fract(p * 0.3183099 + 0.1);
-        p *= 17.0;
-        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      highp float hash31(highp vec3 p) {
+        return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123);
       }
 
-      float fastNoise3(vec3 x) {
-        vec3 i = floor(x);
-        vec3 f = fract(x);
-        vec3 u = f * f * (3.0 - 2.0 * f);
+      highp float fastNoise3(highp vec3 x) {
+        highp vec3 i = floor(x);
+        highp vec3 f = fract(x);
+        highp vec3 u = f * f * (3.0 - 2.0 * f);
         return mix(
-          mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), u.x),
-              mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), u.x), u.y),
-          mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), u.x),
-              mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), u.x), u.y),
+          mix(mix(hash31(i + vec3(0.0,0.0,0.0)), hash31(i + vec3(1.0,0.0,0.0)), u.x),
+              mix(hash31(i + vec3(0.0,1.0,0.0)), hash31(i + vec3(1.0,1.0,0.0)), u.x), u.y),
+          mix(mix(hash31(i + vec3(0.0,0.0,1.0)), hash31(i + vec3(1.0,0.0,1.0)), u.x),
+              mix(hash31(i + vec3(0.0,1.0,1.0)), hash31(i + vec3(1.0,1.0,1.0)), u.x), u.y),
           u.z
         );
       }
@@ -882,7 +879,7 @@ precision highp float;
 
     let simT = 0, lastTs = performance.now(), lastDrawTs = 0;
     const isTouchDev = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || Math.min(window.innerWidth, window.innerHeight) < 900;
-    const baseDpr = isTouchDev ? Math.min(window.devicePixelRatio || 1, 1.35) : Math.min(window.devicePixelRatio || 1, 1.5);
+    const baseDpr = isTouchDev ? Math.min(window.devicePixelRatio || 1, 1.05) : Math.min(window.devicePixelRatio || 1, 1.5);
     let fpsScale = 1.0;
     let smoothDt = 0.016;
 
@@ -896,8 +893,8 @@ precision highp float;
       lastDrawTs = now;
 
       smoothDt = smoothDt * 0.85 + dt * 0.15;
-      if (smoothDt > 0.024) fpsScale = Math.max(0.92, fpsScale - 0.02);
-      else if (smoothDt < 0.018) fpsScale = Math.min(1.0, fpsScale + 0.01);
+      if (smoothDt > 0.022) fpsScale = Math.max(isTouchDev ? 0.68 : 0.82, fpsScale - 0.03);
+      else if (smoothDt < 0.017) fpsScale = Math.min(1.0, fpsScale + 0.01);
 
       const dynDpr = baseDpr * fpsScale;
       const cw = Math.max(100, Math.round(window.innerWidth * dynDpr));
