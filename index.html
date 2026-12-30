@@ -128,18 +128,19 @@ precision highp float;
 
 
 // ==================== [BLOCCO BH-02B] BUCO NERO + PIANETA DI MILLER SFOCATO & TRANSITO ====================
-      uniform float uDiskScale, uShowMiller, uHasMillerTex;
+      uniform float uDiskScale, uShowMiller, uHasMillerTex, uShowJet;
       uniform sampler2D uMillerTex;
 
       void main() {
         float cr = cos(uRoll), sr = sin(uRoll);
         vec2 rotUv = vec2(vUv.x * uAspect * cr - vUv.y * sr, vUv.x * uAspect * sr + vUv.y * cr);
+        float fovAspect = mix(0.68, 1.0, smoothstep(0.45, 1.15, uAspect));
         float camDist = 12.2 / max(0.2, uZoom);
         vec3 ro = vec3(0.0, sin(uTilt) * camDist, cos(uTilt) * camDist);
         vec3 fwd = normalize(-ro);
         vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
         vec3 up = cross(right, fwd);
-        vec3 rd = normalize(fwd * 1.55 + rotUv.x * right + rotUv.y * up);
+        vec3 rd = normalize(fwd * (1.55 * fovAspect) + rotUv.x * right + rotUv.y * up);
 
         float rs = 0.94 * max(0.2, uMass);
         float rInner = rs * 2.28;
@@ -159,7 +160,7 @@ precision highp float;
         vec3 L = cross(pos, vel);
         float h2 = dot(L, L);
         float viewSide = sign(uTilt + 0.0001), zoomDarkness = smoothstep(0.90, 1.65, uZoom);
-        float nearScale = clamp(uZoom * max(0.35, uMass), 0.35, 1.65);
+        float nearScale = clamp((uZoom * max(0.35, uMass)) / mix(0.72, 1.0, fovAspect), 0.35, 1.65);
         float farBoost = 1.0 - smoothstep(0.35, 0.95, nearScale);
         float closeUpMask = smoothstep(0.68, 1.38, nearScale);
 
@@ -194,26 +195,31 @@ precision highp float;
           float rXZ = length(hit.xz);
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
-
           if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
             float radialFade = smoothstep(0.0, 0.065, radialU) * (1.0 - smoothstep(0.32, 1.0, radialU));
-            float ang = atan(hit.z, hit.x), phase = ang - uTime * (0.85 + 0.45 * uSpin);
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
-            float tightRings = (48.0 / rNorm) - (20.0 * logR), swirl = phase + logR * 1.15;
+            float tightRings = (48.0 / rNorm) - (20.0 * logR);
 
-            float dustGrain = fastNoise3(vec3(cos(swirl) * 1.65, sin(swirl) * 1.65, tightRings * 0.18 + hit.y * 2.0));
-            float dustFine = fastNoise3(vec3(cos(swirl * 2.0) * 3.8, sin(swirl * 2.0) * 3.8, tightRings * 0.45 - hit.y * 5.0));
-            float dustClump = fastNoise3(vec3(cos(swirl * 2.5) * 4.4, sin(swirl * 2.5) * 4.4, tightRings * 0.55 + hit.y * 6.5));
+            vec2 dirXZ = hit.xz / max(0.001, rXZ);
+            float swirlAng = logR * 1.15 - uTime * (0.85 + 0.45 * uSpin);
+            float cs = cos(swirlAng), sn = sin(swirlAng);
+            vec2 orb = vec2(dirXZ.x * cs - dirXZ.y * sn, dirXZ.x * sn + dirXZ.y * cs);
+            vec2 orb2 = vec2(orb.x * orb.x - orb.y * orb.y, 2.0 * orb.x * orb.y);
+
+            float dustGrain = fastNoise3(vec3(orb * 1.65, tightRings * 0.18 + hit.y * 2.0));
+            float dustFine = fastNoise3(vec3(orb2 * 3.8, tightRings * 0.45 - hit.y * 5.0));
+            float dustClump = fastNoise3(vec3(orb * 4.4, tightRings * 0.55 + hit.y * 6.5));
 
             float warp = (dustGrain - 0.5) * 2.35;
             float ring1 = 0.5 + 0.5 * sin(tightRings * 1.25 + warp), ring2 = 0.5 + 0.5 * cos(tightRings * 2.25 + warp * 1.1);
             float grainMix = dustGrain * 0.58 + dustClump * 0.42;
-            float clumps = smoothstep(0.18, 0.86, grainMix + sin(phase * 2.0 + dustGrain * 2.1) * 0.14);
+            float azWave = orb2.x * cos(dustGrain * 2.1) - orb2.y * sin(dustGrain * 2.1);
+            float clumps = smoothstep(0.18, 0.86, grainMix + azWave * 0.14);
             float wisps = smoothstep(0.10, 0.90, (ring1 * 0.52 + ring2 * 0.24) * (0.45 + 0.92 * clumps) + grainMix * 0.34);
 
             float yJagged = hit.y + (dustGrain - 0.5) * 0.105 * uMass + (dustFine - 0.5) * 0.06 * uMass + (dustClump - 0.5) * 0.045 * uMass;
             float vertNorm = abs(yJagged) / max(0.01, halfH * (0.76 + 0.48 * grainMix));
-            float vertProf = crossedPlane ? 1.0 : exp(-vertNorm * vertNorm * mix(1.45, 2.15, 1.0 - farBoost));
+            float vertProf = exp(-vertNorm * vertNorm * mix(1.45, 2.15, 1.0 - farBoost));
 
             float irregularBand = yJagged + (dustGrain - 0.5) * halfH * (0.35 + 0.30 * closeUpMask);
             float dustBelt = smoothstep(0.06, 0.64, radialU) * exp(-pow(irregularBand / max(0.01, halfH * (0.28 + 0.20 * dustFine)), 2.0));
@@ -236,9 +242,9 @@ precision highp float;
             float clumpLuminance = 0.45 + 0.85 * clumps;
             float baseTemp = pow(max(0.001, 1.0 - radialU), 0.76) * (0.74 + 0.26 * sameSideBoost) * mix(clumpLuminance, 1.0, 0.45) + wisps * 0.22 + innerWhiteCore + equatorFill * 0.38 * clumpLuminance + farBoost * 0.32 * clumpLuminance - darkDust * 0.52 - oppositeSideTint * 0.22 * (1.0 - farBoost);
             float temp = clamp(baseTemp * mix(0.88, 1.12, (dopplerGentle - 0.82) / 0.50) * gravRedshift, 0.0, 1.0);
-            float stepNorm = dLam / max(0.22, rs);
-            float layerWeight = crossedPlane ? 1.0 : clamp(stepNorm * 3.4 + farBoost * 0.45, 0.28, 0.92);
-            float alpha = clamp(radialFade * vertProf * (0.82 + 0.18 * wisps) * layerWeight * (1.35 + farBoost * 0.65), 0.0, 0.99);
+            float stepNorm = length(seg) / max(0.22, rs);
+            float layerWeight = clamp(stepNorm * 3.85 + farBoost * 0.42, 0.24, 0.94);
+            float alpha = clamp(radialFade * vertProf * (0.82 + 0.18 * wisps) * layerWeight * (1.38 + farBoost * 0.65), 0.0, 0.99);
 
             vec3 plasmaCol = blackbody(temp, uPalette) * (0.68 + 0.95 * wisps) * (1.0 - darkDust * 0.84) * (0.96 + 0.48 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
             float leftBlueShift = smoothstep(0.08, 0.32, beta * cosTheta) * smoothstep(0.15, 0.65, radialU);
@@ -249,6 +255,35 @@ precision highp float;
             accCol += transmittance * plasmaCol * alpha * 1.65;
             transmittance *= (1.0 - alpha * (0.92 + darkDust * 0.06 + farBoost * 0.07));
             if (transmittance < 0.01) break;
+          }
+
+          if (uShowJet > 0.5) {
+            float absY = abs(hit.y);
+            float jetMinY = rs * 1.25;
+            float jetMaxY = rs * 16.5;
+            if (absY > jetMinY && absY < jetMaxY) {
+              float hNorm = (absY - jetMinY) / max(0.1, rs);
+              float jetRad = rs * (0.20 + 0.13 * pow(hNorm, 0.72));
+              if (rXZ < jetRad * 2.4) {
+                float radialJet = exp(-pow(rXZ / max(0.02, jetRad), 2.0));
+                float coreJet = exp(-pow(rXZ / max(0.01, jetRad * 0.38), 2.0));
+                float jetSpeed = uTime * (3.8 + 2.6 * uSpin);
+                float flowY = hNorm * 1.85 - jetSpeed;
+                float helixAng = hNorm * 2.4 - jetSpeed * 0.65;
+                vec2 helixDir = vec2(cos(helixAng), sin(helixAng));
+                float jetNoise = fastNoise3(vec3(hit.xz / max(0.05, jetRad) * 1.4 + helixDir * 0.8, flowY));
+                float jetKnots = fastNoise3(vec3(hit.xz / max(0.05, jetRad) * 2.6, flowY * 1.75));
+                float pulse = 0.55 + 0.45 * sin(flowY * 2.2 + jetNoise * 3.0);
+                float baseFade = smoothstep(0.0, 0.65, hNorm) * (1.0 - smoothstep(10.5, 15.2, hNorm));
+                float jetStep = clamp(length(seg) / max(0.25, rs), 0.08, 0.65);
+                float jetDens = radialJet * baseFade * (0.48 + 0.68 * jetNoise * pulse + 0.35 * jetKnots) * jetStep * 0.62;
+                vec3 sheathCol = mix(vec3(0.22, 0.55, 1.0), vec3(0.68, 0.42, 1.0), clamp(hNorm * 0.08, 0.0, 0.65));
+                vec3 jetCol = mix(sheathCol, vec3(1.0, 0.99, 1.0), clamp(coreJet * 0.88 + jetKnots * 0.25, 0.0, 1.0)) * (1.35 + 0.95 * coreJet);
+                accCol += transmittance * jetCol * jetDens;
+                transmittance *= (1.0 - clamp(jetDens * 0.42, 0.0, 0.55));
+                if (transmittance < 0.01) break;
+              }
+            }
           }
           if (uShowMiller > 0.5 && !hitMiller) {
             vec3 mRel = pos - millerPos;
@@ -345,7 +380,7 @@ precision highp float;
 // ==================== [BLOCCO BH-03A] CATALOGO BUCHI NERI (POSIZIONE UNIFORME, PROPORZIONI REALI & MILLER) ====================
     const BH_CATALOG = [
       {
-        id: 'kerr', pal: 0, mass: 1.00, diskScale: 1.00, miller: true, spin: 0.998, tilt: 4.0, roll: -16.0, name: 'Kerr Estremo (Gargantua)',
+        id: 'kerr', pal: 0, mass: 1.00, diskScale: 1.00, miller: true, jet: false, spin: 0.998, tilt: 4.0, roll: -16.0, name: 'Kerr Estremo (Gargantua)',
         subIt: 'Relativistico · Spin a* = 0,998 · Pianeta di Miller',
         descIt: 'Buco nero rotante al limite fisico di Thorne (a* = 0,998): il trascinamento dello spaziotempo porta l’ISCO vicinissimo all’orizzonte generando il doppio arco luminoso. Sulla cuspide orbita il Pianeta di Miller (mappato con Encelado).',
         rows: [
@@ -355,7 +390,7 @@ precision highp float;
         ]
       },
       {
-        id: 'nasa_sim', pal: 1, mass: 0.96, diskScale: 0.98, miller: false, spin: 0.85, tilt: 4.0, roll: -16.0, name: 'Simulazione NASA (Disco Relativistico)',
+        id: 'nasa_sim', pal: 1, mass: 0.96, diskScale: 0.98, miller: false, jet: false, spin: 0.85, tilt: 4.0, roll: -16.0, name: 'Simulazione NASA (Disco Relativistico)',
         subIt: 'Modello Astrofisico · Beaming Doppler',
         descIt: 'Visualizzazione scientifica NASA del disco di accrescimento: il lato in avvicinamento appare più luminoso per effetto Doppler relativistico, mentre l’arco inferiore mostra la parte nascosta del disco.',
         rows: [
@@ -365,7 +400,7 @@ precision highp float;
         ]
       },
       {
-        id: 'sgra', pal: 1, mass: 0.68, diskScale: 0.82, miller: false, spin: 0.84, tilt: 4.0, roll: -16.0, name: 'Sagittarius A* (Via Lattea)',
+        id: 'sgra', pal: 1, mass: 0.68, diskScale: 0.82, miller: false, jet: false, spin: 0.84, tilt: 4.0, roll: -16.0, name: 'Sagittarius A* (Via Lattea)',
         subIt: 'Supermassiccio · 4,15 × 10⁶ M☉ · Compatto',
         descIt: 'Buco nero supermassiccio al centro della nostra galassia (26.670 a.l.), fotografato dall’Event Horizon Telescope nel 2022. In proporzione ai giganti extragalattici ha un orizzonte e un disco più compatti.',
         rows: [
@@ -375,7 +410,7 @@ precision highp float;
         ]
       },
       {
-        id: 'm87', pal: 1, mass: 1.16, diskScale: 1.12, miller: false, spin: 0.90, tilt: 4.0, roll: -16.0, name: 'Messier 87* (Powehi)',
+        id: 'm87', pal: 1, mass: 1.16, diskScale: 1.12, miller: false, jet: false, spin: 0.90, tilt: 4.0, roll: -16.0, name: 'Messier 87* (Powehi)',
         subIt: 'Supermassiccio Gigante · 6,5 × 10⁹ M☉',
         descIt: 'Il primo buco nero mai fotografato direttamente nella storia (EHT 2019), 1.500 volte più massiccio di Sagittarius A*, con un disco di accrescimento esteso e plasma ambrato-arancio.',
         rows: [
@@ -385,7 +420,7 @@ precision highp float;
         ]
       },
       {
-        id: 'cygx1', pal: 2, mass: 0.42, diskScale: 0.72, miller: false, spin: 0.9985, tilt: 4.0, roll: -16.0, name: 'Cygnus X-1 (Sorgente X)',
+        id: 'cygx1', pal: 2, mass: 0.42, diskScale: 0.72, miller: false, jet: false, spin: 0.9985, tilt: 4.0, roll: -16.0, name: 'Cygnus X-1 (Sorgente X)',
         subIt: 'Buco Nero Stellare · 21,2 M☉ · Raggi X Blu',
         descIt: 'Il primo buco nero confermato astronomicamente (1971): essendo di massa stellare (21,2 M☉) è molto piccolo in proporzione ai supermassicci e strappa gas dalla stella HDE 226868 emettendo intensi raggi X blu-azzurri.',
         rows: [
@@ -395,13 +430,23 @@ precision highp float;
         ]
       },
       {
-        id: 'ton618', pal: 3, mass: 1.42, diskScale: 1.28, miller: false, spin: 0.95, tilt: 4.0, roll: -16.0, name: 'TON 618 (Ultramassiccio)',
+        id: 'ton618', pal: 3, mass: 1.42, diskScale: 1.28, miller: false, jet: false, spin: 0.95, tilt: 4.0, roll: -16.0, name: 'TON 618 (Ultramassiccio)',
         subIt: 'Quasar Iperluminoso · 40,7 × 10⁹ M☉',
         descIt: 'Uno dei buchi neri più colossali conosciuti nell’Universo (oltre 40 miliardi di Soli): occupa quasi l’intero campo visivo con un disco sterminato (> 1 anno luce) dal nucleo bianco-azzurro UV e corona dorata-cremisi.',
         rows: [
           ['Massa / Mass', '40,7 × 10⁹ M☉'], ['Raggio Schwarzschild (Rs)', '120 Mld km (800 UA)'],
           ['Luminosità Quasar', '1,4 × 10¹⁴ L☉ (Mag -30,7)'], ['Diametro Disco', '> 1 anno luce'],
           ['Distanza / Distance', '10,4 Mld a.l. (z = 2,219)'], ['Categoria', 'Ultramassive Black Hole']
+        ]
+      },
+      {
+        id: 'quasar_jets', pal: 2, mass: 1.05, diskScale: 0.96, miller: false, jet: true, spin: 0.995, tilt: 6.0, roll: -14.0, name: 'Quasar (Getti Relativistici Polari)',
+        subIt: 'Nucleo Galattico Attivo · Getti Bipolari Nord/Sud',
+        descIt: 'Nucleo galattico attivo in piena fase di accrescimento: i campi magnetici attorcigliati dalla rotazione del buco nero (meccanismo di Blandford–Znajek) espellono due fasci collimati di plasma ed energia sopra e sotto i poli a velocità prossime a quella della luce.',
+        rows: [
+          ['Meccanismo Polare', 'Blandford–Znajek (MHD)'], ['Velocità Getti', '0,995 c (Fattore Lorentz Γ ≈ 10)'],
+          ['Struttura Fascio', 'Collimazione magnetica Nord/Sud'], ['Emissione', 'Sincrotrone & Compton Inverso'],
+          ['Estensione Getti', 'Fino a centinaia di migliaia di a.l.'], ['Spin Kerr (a*)', '0,995 (Estremo)']
         ]
       }
     ];
@@ -554,6 +599,7 @@ precision highp float;
     const uShowMillerLoc = gl.getUniformLocation(prog, 'uShowMiller');
     const uHasMillerTexLoc = gl.getUniformLocation(prog, 'uHasMillerTex');
     const uMillerTexLoc = gl.getUniformLocation(prog, 'uMillerTex');
+    const uShowJetLoc = gl.getUniformLocation(prog, 'uShowJet');
 
     let hasMillerTex = 0.0;
     const millerTex = gl.createTexture();
@@ -563,6 +609,7 @@ precision highp float;
     let tiltDeg = BH_CATALOG[0].tilt, rollDeg = BH_CATALOG[0].roll, speedMult = 1.0, zoomMult = 1.06;
     let spinVal = BH_CATALOG[0].spin, massVal = BH_CATALOG[0].mass;
     let diskScaleVal = BH_CATALOG[0].diskScale || 1.0, showMillerVal = BH_CATALOG[0].miller ? 1.0 : 0.0;
+    let showJetVal = BH_CATALOG[0].jet ? 1.0 : 0.0;
 
     const massSlider = hud.querySelector('#bhMassSlider'), spinSlider = hud.querySelector('#bhSpinSlider');
     const massValEl = hud.querySelector('#bhMassVal'), spinValEl = hud.querySelector('#bhSpinVal');
@@ -576,108 +623,6 @@ precision highp float;
     };
     massSlider.oninput = () => { massVal = parseFloat(massSlider.value) || 1.0; syncSliders(); };
     spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
-// ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
-    let lastOrientationPortrait = null;
-    const isPortraitScreen = () => {
-      if (window.screen && window.screen.orientation && typeof window.screen.orientation.type === 'string') {
-        return window.screen.orientation.type.startsWith('portrait');
-      }
-      return window.innerHeight > window.innerWidth;
-    };
-
-    const updateOrientationLayout = (forceApply = false) => {
-      const isPortrait = isPortraitScreen();
-      const hintEl = document.getElementById('bhHintLine');
-      if (hintEl) hintEl.style.display = isPortrait ? 'none' : 'block';
-      if (forceApply || lastOrientationPortrait !== isPortrait) {
-        lastOrientationPortrait = isPortrait;
-        massVal = isPortrait ? 0.35 : 0.90;
-        syncSliders();
-      }
-    };
-    window.addEventListener('resize', () => updateOrientationLayout(false));
-    window.addEventListener('orientationchange', () => setTimeout(() => updateOrientationLayout(true), 60));
-    if (window.screen && window.screen.orientation) {
-      window.screen.orientation.addEventListener('change', () => updateOrientationLayout(true));
-    }
-
-    const applyPaletteUI = (palVal) => {
-      gl.useProgram(prog);
-      if (uPaletteLoc) gl.uniform1f(uPaletteLoc, palVal);
-      hud.querySelectorAll('#bhPalBtns button').forEach(x => {
-        const act = Math.abs(parseFloat(x.getAttribute('data-pal')) - palVal) < 0.1;
-        x.style.background = act ? 'rgba(212,175,55,0.32)' : 'rgba(15,23,42,0.85)';
-        x.style.borderColor = act ? '#f3e5ab' : 'rgba(148,163,184,0.35)';
-      });
-    };
-
-    const selectBlackHoleType = (idx) => {
-      curIdx = idx;
-      const item = BH_CATALOG[curIdx];
-      document.getElementById('bhSubBadge').textContent = item.subIt;
-      tiltDeg = item.tilt; rollDeg = item.roll; spinVal = item.spin;
-      diskScaleVal = item.diskScale || 1.0;
-      showMillerVal = item.miller ? 1.0 : 0.0;
-      massVal = isPortraitScreen() ? 0.35 : 0.90;
-      syncSliders(); applyPaletteUI(item.pal);
-      const toastCols = ['#f3e5ab', '#fb923c', '#38bdf8', '#f472b6'];
-      showBhToast(item.name, item.subIt, toastCols[item.pal] || '#f3e5ab');
-    };
-    selectBlackHoleType(0);
-    updateOrientationLayout(true);
-
-    document.getElementById('bhTypeSelect').onchange = (e) => selectBlackHoleType(parseInt(e.target.value, 10) || 0);
-    hud.querySelectorAll('#bhPalBtns button').forEach(b => { b.onclick = () => applyPaletteUI(parseFloat(b.getAttribute('data-pal')) || 0.0); });
-
-    topRight.querySelector('#bhProfileBtn').onclick = () => { tiltDeg = 0.0; rollDeg = 0.0; };
-    topRight.querySelector('#bhResetViewBtn').onclick = () => {
-      const item = BH_CATALOG[curIdx];
-      tiltDeg = item.tilt; rollDeg = item.roll; zoomMult = 1.06;
-      updateOrientationLayout(true);
-    };
-
-    // Tasto ✨ Stella: nasconde scritte/badge/titoli lasciando i comandi essenziali
-    const pureBtn = topRight.querySelector('#bhPureBtn');
-    pureBtn.onclick = () => {
-      BH_STATE.pureUniverse = !BH_STATE.pureUniverse;
-      const on = BH_STATE.pureUniverse;
-      document.getElementById('bhSubBadge').style.display = on ? 'none' : 'block';
-      bhToast.style.opacity = '0';
-      hud.style.opacity = on ? '0' : '1';
-      hud.style.pointerEvents = on ? 'none' : 'auto';
-      pureBtn.style.borderColor = on ? '#fef08a' : 'rgba(212,175,55,0.85)';
-      pureBtn.style.background = on
-        ? 'radial-gradient(circle at 30% 25%,rgba(180,83,9,0.92),rgba(5,9,20,0.96))'
-        : 'radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96))';
-    };
-
-    // Tasto 👁️ Occhio: nasconde completamente tutta la UI lasciando solo il buco nero a schermo intero
-    const toggleBhCinema = () => {
-      BH_STATE.cinemaMode = !BH_STATE.cinemaMode;
-      const hideAll = BH_STATE.cinemaMode;
-      topBar.style.display = hideAll ? 'none' : 'flex';
-      hud.style.display = hideAll ? 'none' : 'flex';
-      bhToast.style.opacity = '0';
-      restoreEyeBtn.style.display = hideAll ? 'flex' : 'none';
-    };
-    topRight.querySelector('#bhEyeBtn').onclick = toggleBhCinema;
-    restoreEyeBtn.onclick = toggleBhCinema;
-
-    const closeModalBtnEl = topRight.querySelector('#bhCloseModalBtn');
-    if (closeModalBtnEl) closeModalBtnEl.onclick = () => window.closeBlackHole3D();
-
-    hud.querySelectorAll('#bhSpdBtns button').forEach(b => {
-      b.onclick = () => {
-        const v = parseFloat(b.getAttribute('data-spd'));
-        speedMult = Number.isFinite(v) ? v : 1.0;
-        hud.querySelectorAll('#bhSpdBtns button').forEach(x => {
-          const act = x === b;
-          x.style.background = act ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.85)';
-          x.style.borderColor = act ? '#38bdf8' : 'rgba(148,163,184,0.35)';
-        });
-      };
-    });
-
     let lastX = 0, lastY = 0, dragging = false, pinchStart = 0;
     can.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
     window.addEventListener('pointermove', e => {
@@ -723,6 +668,7 @@ precision highp float;
       if (uSpinLoc) gl.uniform1f(uSpinLoc, spinVal);
       if (uDiskScaleLoc) gl.uniform1f(uDiskScaleLoc, diskScaleVal);
       if (uShowMillerLoc) gl.uniform1f(uShowMillerLoc, showMillerVal);
+      if (uShowJetLoc) gl.uniform1f(uShowJetLoc, showJetVal);
       if (uHasMillerTexLoc) gl.uniform1f(uHasMillerTexLoc, hasMillerTex);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, millerTex);
