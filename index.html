@@ -336,8 +336,8 @@ precision highp float;
                 float litPeak = pow(max(ndotlM, 0.0001), 1.45);
                 float ndotvM = max(dot(nM, vM), 0.0);
 
-                bool inFrontOfBg = (millerDistFromCam < camDist * 0.98);
-                float cosBacklitM = inFrontOfBg ? clamp(dot(normalize(millerPos - ro), normalize(-ro)), 0.0, 1.0) : 0.0;
+                float inFrontOfBg = step(millerDistFromCam, camDist * 0.98);
+                float cosBacklitM = inFrontOfBg * clamp(dot(normalize(millerPos - ro), normalize(-ro)), 0.0, 1.0);
                 float transitMaskM = smoothstep(0.78, 0.98, cosBacklitM);
 
                 float softEdgeM = smoothstep(0.0, 0.92, ndotvM);
