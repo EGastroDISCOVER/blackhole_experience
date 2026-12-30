@@ -347,7 +347,7 @@ precision highp float;
             float alpha = clamp(radialFade * vertProf * (0.84 + 0.16 * wisps + 0.34 * granularNebula + 0.28 * innerCoreMask) * layerWeight * (1.58 + farBoost * 0.60), 0.0, 0.995);
 
             vec3 plasmaCol = blackbody(temp, uPalette) * (0.64 + 1.02 * wisps) * (1.0 - darkDust * 0.88) * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
-// ==================== [BLOCCO BH-02B — PARTE 5 DI 5: GARGANTUA, GETTI, ANELLO FOTONICO & CHIUSURA] ====================
+// ==================== [BLOCCO BH-02B — PARTE 5A DI 5: GARGANTUA & TRANSIZIONE DORATA] ====================
             float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
             float backSideMask = smoothstep(0.35 * rs, -0.45 * rs, dot(hit, normalize(ro)));
             float nearHorizonWrap = smoothstep(rInner * 1.55, rInner * 0.98, rXZ) * backSideMask;
@@ -396,6 +396,7 @@ precision highp float;
             if (dot(hit, normalize(ro)) > 0.25 * rs) frontTransmittance *= (1.0 - alphaAtten);
             if (transmittance < 0.005) break;
           }
+// ==================== [BLOCCO BH-02B — PARTE 5B DI 5: GETTI, ANELLO FOTONICO COPRENTE & CHIUSURA] ====================
           if (uShowJet > 0.5) {
             float sameHemi = step(0.0, hit.y * ro.y), topDownOpen = smoothstep(0.38, 0.92, abs(uTilt)) * sameHemi;
             float jetOriginMask = mix(smoothstep(rs * 2.50, rs * 2.74, length(L)), 1.0, topDownOpen);
@@ -428,15 +429,15 @@ precision highp float;
         float impactB = length(L), bCrit = 2.5980762 * rs;
         float frontDiskOcclude = smoothstep(0.02, 0.45, frontTransmittance);
 
-        // Bordo coprente e sfumato sull'anello fotonico per eliminare completamente la linea tratteggiata sottostante
+        // Sigillo coprente totale sulla fascia di cucitura interna + bordo bianco-oro sfumato
         if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
           float dB = impactB - bCrit;
-          float seamCoverMask = exp(-pow((dB - 0.012 * uMass) / max(0.032, 0.055 * uMass), 2.0)) * frontDiskOcclude;
-          accCol *= (1.0 - seamCoverMask * 0.92);
+          float seamCoverMask = smoothstep(-0.20 * rs, -0.04 * rs, dB) * (1.0 - smoothstep(0.015 * rs, 0.085 * rs, dB)) * frontDiskOcclude;
+          accCol *= (1.0 - seamCoverMask);
 
-          float softWhiteCore = exp(-pow((dB - 0.018 * uMass) / max(0.034, 0.058 * uMass), 2.0));
-          float softGoldFeather = exp(-pow((dB - 0.042 * uMass) / max(0.065, 0.115 * uMass), 2.0));
-          accCol += (whiteCoreTint * softWhiteCore * 1.45 + goldRadiantTint * softGoldFeather * 0.55) * frontDiskOcclude;
+          float softWhiteCore = exp(-pow((dB - 0.015 * rs) / max(0.036, 0.056 * rs), 2.0));
+          float softGoldFeather = exp(-pow((dB - 0.048 * rs) / max(0.068, 0.105 * rs), 2.0));
+          accCol += (whiteCoreTint * softWhiteCore * 1.48 + goldRadiantTint * softGoldFeather * 0.62) * frontDiskOcclude;
         }
 
         // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco + bagliore ripristinato
