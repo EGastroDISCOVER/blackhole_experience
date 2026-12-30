@@ -93,22 +93,22 @@ precision highp float;
 // ==================== [BLOCCO BH-02A] PALETTE ASTROFISICHE REALI (GARGANTUA BRONZO-PLATINO) ====================
       vec3 blackbody(float t, float pal) {
         t = clamp(t, 0.0, 1.0);
-        // Gargantua: bordo freddo grigio-azzurro/marroncino -> rosso-arancio -> giallo dorato -> nucleo bianco
+        // Palette 0: Gargantua (INTATTA)
         vec3 c0 = vec3(0.08, 0.11, 0.16), c1 = vec3(0.30, 0.20, 0.14), c2 = vec3(0.72, 0.34, 0.11);
         vec3 c3 = vec3(0.96, 0.68, 0.24), c4 = vec3(1.00, 0.92, 0.68), c5 = vec3(1.00, 0.99, 0.97);
 
         if (pal > 0.5 && pal < 1.5) {
-          // NASA: bordo grigio-ardesia/bruno -> rosso-ruggine -> arancio-oro -> nucleo bianco caldo
-          c0 = vec3(0.07, 0.10, 0.15); c1 = vec3(0.34, 0.16, 0.10); c2 = vec3(0.86, 0.26, 0.05);
-          c3 = vec3(0.99, 0.58, 0.14); c4 = vec3(1.00, 0.88, 0.56); c5 = vec3(1.00, 0.98, 0.94);
+          // Palette 1: NASA / EHT (Sgr A* & M87*) — bordo bruno-ardesia -> rosso-cremisi -> arancio-fuoco -> giallo-oro -> bianco caldo
+          c0 = vec3(0.06, 0.04, 0.05); c1 = vec3(0.38, 0.09, 0.03); c2 = vec3(0.88, 0.22, 0.02);
+          c3 = vec3(1.00, 0.54, 0.07); c4 = vec3(1.00, 0.86, 0.38); c5 = vec3(1.00, 0.98, 0.90);
         } else if (pal > 1.5 && pal < 2.5) {
-          // Quasar: bordo grigio-indaco/ambra -> ciano-azzurro -> blu elettrico -> nucleo bianco-azzurro
-          c0 = vec3(0.09, 0.11, 0.17); c1 = vec3(0.24, 0.28, 0.42); c2 = vec3(0.18, 0.54, 0.88);
-          c3 = vec3(0.45, 0.82, 1.00); c4 = vec3(0.82, 0.95, 1.00); c5 = vec3(0.98, 0.99, 1.00);
+          // Palette 2: Quasar / Cygnus X-1 (Raggi X) — bordo indaco-notte -> blu cobalto -> ciano ionizzato -> azzurro-platino -> bianco UV
+          c0 = vec3(0.03, 0.05, 0.12); c1 = vec3(0.08, 0.22, 0.58); c2 = vec3(0.14, 0.52, 0.94);
+          c3 = vec3(0.42, 0.82, 1.00); c4 = vec3(0.80, 0.95, 1.00); c5 = vec3(0.98, 0.99, 1.00);
         } else if (pal > 2.5) {
-          // IR: bordo bruno-viola -> cremisi-ruggine -> oro-pesca -> nucleo bianco-crema
-          c0 = vec3(0.09, 0.08, 0.13); c1 = vec3(0.36, 0.14, 0.18); c2 = vec3(0.82, 0.28, 0.22);
-          c3 = vec3(0.98, 0.64, 0.34); c4 = vec3(1.00, 0.90, 0.74); c5 = vec3(1.00, 0.99, 0.98);
+          // Palette 3: TON 618 (IR / UV Ultramassiccio) — bordo bordeaux-viola -> magenta-cremisi -> arancio-pesca -> oro-rosa -> bianco platino
+          c0 = vec3(0.08, 0.02, 0.07); c1 = vec3(0.44, 0.07, 0.22); c2 = vec3(0.88, 0.24, 0.24);
+          c3 = vec3(1.00, 0.62, 0.32); c4 = vec3(1.00, 0.88, 0.72); c5 = vec3(1.00, 0.99, 0.98);
         }
 
         vec3 c = mix(c0, c1, smoothstep(0.00, 0.22, t));
@@ -151,11 +151,13 @@ precision highp float;
         float rInner = rs * 2.38;
         float rOuter = rs * 10.6 * max(0.65, uDiskScale);
 
+        // Orbita kepleriana relativistica di Miller con leggera inclinazione orbitale per transitare davanti a disco e ombra
         float millerOrbitR = rs * 5.85;
-        float millerOmega = 0.08 * (1.0 + 0.35 * uSpin) / pow(max(0.5, uMass), 0.5);
+        float millerOmega = 0.095 * (1.0 + 0.35 * uSpin) / pow(max(0.5, uMass), 0.5);
         float millerAng = 2.68 + uTime * millerOmega;
-        vec3 millerPos = vec3(cos(millerAng) * millerOrbitR, rs * 1.25, sin(millerAng) * millerOrbitR);
-        float millerRad = rs * 0.058;
+        float millerIncY = rs * (1.18 + 0.22 * sin(millerAng));
+        vec3 millerPos = vec3(cos(millerAng) * millerOrbitR, millerIncY, sin(millerAng) * millerOrbitR);
+        float millerRad = rs * 0.064;
         bool hitMiller = false;
         float millerDistFromCam = 1e9;
 
@@ -180,10 +182,11 @@ precision highp float;
           if (r < rOuter * 1.08) {
             dLam = min(dLam, max(0.011 * rs, (abs(pos.y) + 0.025 * rs) / max(0.18, abs(vel.y)) * 0.50));
           }
+          // Passo adattivo ravvicinato intorno a Miller per zero sfarfallamento orbitale
           if (uShowMiller > 0.5) {
             float dMiller = length(pos - millerPos);
-            if (dMiller < millerRad * 4.5) {
-              dLam = min(dLam, max(0.004 * rs, dMiller * 0.25));
+            if (dMiller < millerRad * 5.0) {
+              dLam = min(dLam, max(0.0035 * rs, dMiller * 0.22));
             }
           }
 
@@ -208,15 +211,16 @@ precision highp float;
           float radialU = clamp((rXZ - rInner) / max(0.1, rOuter - rInner), 0.0, 1.0);
           float halfH = mix(0.15, 0.46, radialU) * max(0.2, uMass);
 
+
 // ==================== [BLOCCO BH-02B — PARTE 2 DI 5: PIANETA DI MILLER IN PRIMO PIANO] ====================
           if (uShowMiller > 0.5 && !hitMiller) {
             vec3 mRel = pos - millerPos;
             float segLen = length(seg);
             vec3 segDir = seg / max(1e-6, segLen);
             float bM = dot(mRel, segDir);
-            float atmoRadM = millerRad * 1.38;
+            float atmoRadM = millerRad * 1.46;
             float discM = bM * bM - (dot(mRel, mRel) - atmoRadM * atmoRadM);
-            if (discM > 0.0) {
+            if (discM > 0.0 && bM < segLen && (bM + sqrt(discM)) > 0.0) {
               float tCloseM = clamp(-bM, 0.0, segLen);
               vec3 closestPtM = pos + segDir * tCloseM;
               float distFromCenterM = length(closestPtM - millerPos);
@@ -227,50 +231,80 @@ precision highp float;
 
                 vec3 radialOff = closestPtM - millerPos;
                 vec3 perpDir = (distFromCenterM > 1e-6) ? (radialOff / distFromCenterM) : vec3(0.0, 1.0, 0.0);
-                float zSphere = sqrt(max(0.0, 1.0 - min(1.0, rhoM * rhoM)));
-                vec3 nM = normalize(perpDir * min(1.0, rhoM) - segDir * zSphere);
+                float rhoSurf = min(1.0, rhoM);
+                float zSphere = sqrt(max(0.0, 1.0 - rhoSurf * rhoSurf));
+                vec3 nM = normalize(perpDir * rhoSurf - segDir * zSphere);
 
-                float lonM = fract((atan(nM.z, nM.x) + uTime * 0.15) / 6.2831853 + 0.5);
-                float latM = acos(clamp(nM.y, -1.0, 1.0)) / 3.14159265;
+                // Rotazione sincrona (tidal locking) + direzione verso Gargantua
+                vec3 toCenter = normalize(-millerPos + vec3(0.0, 0.08, 0.0));
+                float rotLock = -millerAng + uTime * 0.04;
+                float csm = cos(rotLock), snm = sin(rotLock);
+                vec3 nBody = vec3(nM.x * csm - nM.z * snm, nM.y, nM.x * snm + nM.z * csm);
+
+                // 1. Oceano globale + onde mareali giganti orientate verso il buco nero
+                vec3 waveCoord = nBody * 7.5 + vec3(uTime * 0.07, 0.0, -uTime * 0.05);
+                float swellMacro = fastNoise3(waveCoord);
+                float swellMid = fastNoise3(waveCoord * 2.5 - uTime * 0.11);
+                float swellMicro = fastNoise3(waveCoord * 6.0 + uTime * 0.18);
+                float oceanHeight = swellMacro * 0.52 + swellMid * 0.32 + swellMicro * 0.16;
+
+                // Rigonfiamento mareale gravitazionale (due creste opposte lungo l'asse del buco nero)
+                float tidalAxis = abs(dot(nM, toCenter));
+                float tidalWave = pow(tidalAxis, 3.2) * smoothstep(0.42, 0.84, swellMid);
+                vec3 nOcean = normalize(nM + (vec3(swellMid, swellMicro, swellMacro) - 0.5) * 0.15);
+
+                float lonM = fract(atan(nBody.z, nBody.x) / 6.2831853 + 0.5);
+                float latM = acos(clamp(nBody.y, -1.0, 1.0)) / 3.14159265;
                 vec3 texM = (uHasMillerTex > 0.5)
                   ? texture2D(uMillerTex, vec2(lonM, latM)).rgb
-                  : vec3(0.55);
+                  : vec3(0.48 + 0.36 * oceanHeight);
+                float seaVar = clamp(dot(texM, vec3(0.333)) * 0.45 + oceanHeight * 0.55, 0.0, 1.0);
 
-                // Superficie oceanica procedurale con increspature e onde mareali
-                vec3 surfP = nM * 6.5 + vec3(uTime * 0.08, 0.0, -uTime * 0.06);
-                float oceanWave = fastNoise3(surfP) * 0.6 + fastNoise3(surfP * 2.4 - uTime * 0.12) * 0.4;
-                vec3 nDetail = normalize(nM + (vec3(oceanWave, fastNoise3(surfP + 3.1), fastNoise3(surfP + 7.4)) - 0.5) * 0.14);
-                float texLum = clamp(dot(texM, vec3(0.333)) * 0.55 + oceanWave * 0.45, 0.0, 1.0);
-                vec3 darkOcean = mix(vec3(0.012, 0.065, 0.11), vec3(0.09, 0.35, 0.48), texLum);
+                // Colore oceano profondo (blu abissale -> turchese-acciaio -> creste spumeggianti delle onde mareali)
+                vec3 oceanCol = mix(vec3(0.008, 0.045, 0.095), vec3(0.07, 0.30, 0.46), seaVar);
+                oceanCol = mix(oceanCol, vec3(0.28, 0.58, 0.68), tidalWave * 0.45);
 
-                vec3 toCenter = normalize(-millerPos + vec3(0.0, 0.12, 0.0));
-                float ndotlM = dot(nDetail, toCenter);
-                float crescent = smoothstep(-0.08, 0.52, ndotlM);
-                float litPeak = pow(max(ndotlM, 0.0001), 1.45);
-                float ndotvM = zSphere;
+                // 2. Strato nuvoloso atmosferico dinamico a quota superiore
+                vec3 cloudCoord = nBody * 4.2 + vec3(-uTime * 0.12, uTime * 0.03, uTime * 0.09);
+                float cloudBase = fastNoise3(cloudCoord);
+                float cloudDetail = fastNoise3(cloudCoord * 2.8 + vec3(cloudBase * 1.4));
+                float cloudCover = smoothstep(0.52, 0.82, cloudBase * 0.62 + cloudDetail * 0.38);
 
-                // Bordo sferico sfumato anti-pixel
-                float coreMaskM = smoothstep(1.03, 0.85, rhoM);
+                // 3. Illuminazione dal disco, luce cinerea sul lato in ombra e riflesso speculare di Fresnel sull'acqua
+                float ndotlM = dot(nOcean, toCenter);
+                float crescent = smoothstep(-0.12, 0.56, ndotlM);
+                float nightGlow = smoothstep(0.10, -0.65, ndotlM) * 0.045;
+                float ndotvM = max(0.0, dot(nM, -segDir));
+
+                vec3 halfVec = normalize(toCenter - segDir);
+                float specWater = pow(max(0.0, dot(nOcean, halfVec)), 32.0) * crescent * (1.0 - cloudCover * 0.75) * (0.45 + 0.55 * swellMicro);
+                float fresnelM = pow(1.0 - ndotvM, 3.2);
+
+                vec3 surfaceLit = mix(oceanCol, vec3(0.86, 0.93, 0.98), cloudCover * 0.72);
+                vec3 diskIllumCol = mix(vec3(1.0, 0.90, 0.72), vec3(0.58, 0.84, 1.0), 0.32);
+
+                // 4. Bordo sferico anti-pixel + Scattering atmosferico di Mie & Rayleigh in transito davanti al buco nero
+                float coreMaskM = smoothstep(1.035, 0.86, rhoM);
                 coreMaskM = coreMaskM * coreMaskM * (3.0 - 2.0 * coreMaskM);
 
-                // Scattering atmosferico morbido sul bordo (si intensifica quando passa davanti al buco nero)
-                float transitForward = smoothstep(-0.2, 0.9, dot(-segDir, toCenter));
+                float forwardScatter = smoothstep(-0.22, 0.92, dot(-segDir, toCenter));
                 float invV = max(0.0001, 1.0 - ndotvM);
-                float softEdgeScatter = exp(-pow(max(0.0, rhoM - 0.86) / (0.14 + 0.10 * transitForward), 2.0));
-                float rimAtmo = (pow(invV, 2.2) * 0.55 + softEdgeScatter * 0.65) * smoothstep(1.38, 0.84, rhoM);
-                vec3 atmoCol = mix(vec3(0.26, 0.72, 1.0), vec3(1.0, 0.93, 0.78), 0.48 + 0.35 * transitForward);
+                float softLimbGlow = exp(-pow(max(0.0, rhoM - 0.85) / mix(0.13, 0.25, forwardScatter), 2.0));
+                float rimAtmo = (pow(invV, 2.3) * 0.45 + softLimbGlow * 0.75) * smoothstep(1.46, 0.84, rhoM);
+                vec3 atmoCol = mix(vec3(0.26, 0.72, 1.0), vec3(1.0, 0.93, 0.78), 0.38 + 0.52 * forwardScatter);
 
-                vec3 planetCol = darkOcean * (0.04 + 1.15 * crescent)
-                               + vec3(0.85, 0.94, 1.0) * litPeak * 0.48
-                               + atmoCol * rimAtmo * (0.28 + 1.25 * max(crescent, transitForward * 0.75));
+                vec3 planetCol = surfaceLit * (nightGlow + 1.15 * crescent)
+                               + diskIllumCol * (specWater * 0.90 + fresnelM * crescent * 0.30)
+                               + atmoCol * rimAtmo * (0.30 + 1.25 * max(crescent, forwardScatter * 0.85));
 
-                float totalAlphaM = clamp(max(coreMaskM, rimAtmo * 0.72), 0.0, 1.0);
+                float totalAlphaM = clamp(max(coreMaskM, rimAtmo * 0.76), 0.0, 1.0);
                 accCol += transmittance * planetCol * totalAlphaM;
                 transmittance *= (1.0 - coreMaskM);
                 if (transmittance < 0.01) break;
               }
             }
           }
+
 
 // ==================== [BLOCCO BH-02B — PARTE 3 DI 5: DISCO — SPIRALE GALATTICA & POLVERI FRATTALI] ====================
           if (rXZ > rInner && rXZ < rOuter && (crossedPlane || abs(hit.y) < halfH * 1.65)) {
