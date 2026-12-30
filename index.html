@@ -347,7 +347,7 @@ precision highp float;
             float alpha = clamp(radialFade * vertProf * (0.84 + 0.16 * wisps + 0.34 * granularNebula + 0.28 * innerCoreMask) * layerWeight * (1.58 + farBoost * 0.60), 0.0, 0.995);
 
             vec3 plasmaCol = blackbody(temp, uPalette) * (0.64 + 1.02 * wisps) * (1.0 - darkDust * 0.88) * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
-// ==================== [BLOCCO BH-02B — PARTE 5A DI 5: GARGANTUA & OPACITÀ DISCO SUPERIORE] ====================
+// ==================== [BLOCCO BH-02B — PARTE 5A DI 5: GARGANTUA & ELIMINAZIONE ANELLINO SECONDARIO] ====================
             float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
             float backSideMask = smoothstep(0.35 * rs, -0.45 * rs, dot(hit, normalize(ro)));
             float nearHorizonWrap = smoothstep(rInner * 1.55, rInner * 0.98, rXZ) * backSideMask;
@@ -390,17 +390,17 @@ precision highp float;
             float tightWhiteMask = innerCoreMask * (1.0 - smoothstep(0.01, 0.11, radialU));
             plasmaCol += brightWhite * (innerWhiteCore * 0.34 * tightWhiteMask + equatorFill * 0.09 * clumpLuminance * tightWhiteMask) * (1.0 - smoothDust * 0.78) * vertProf * (0.85 + 0.30 * sameSideBoost);
 
-            // Rende OPACO il disco superiore nella fascia interna davanti all'ombra, impedendo al nero dietro di trasparire
-            float isFrontDisk = smoothstep(-0.05 * rs, 0.35 * rs, dot(hit, normalize(ro)));
-            float frontInnerSeal = isFrontDisk * (1.0 - smoothstep(0.06, 0.22, radialU)) * vertProf;
-            float effectiveAlpha = max(alpha, frontInnerSeal * 0.98);
+            // Elimina alla radice l'anellino punteggiato secondario (raggi che girano >115° attorno all'orizzonte)
+            float secondaryRingCut = smoothstep(-0.45, -0.10, dot(normalize(vel), rd));
+            float effectiveAlpha = alpha * secondaryRingCut;
 
             accCol += transmittance * plasmaCol * effectiveAlpha * 1.56;
-            float alphaAtten = clamp(max(alpha * (0.96 + smoothDust * 0.038 + innerCoreMask * 0.03), frontInnerSeal * 0.995), 0.0, 0.999);
+            float alphaAtten = effectiveAlpha * clamp(0.96 + smoothDust * 0.038 + innerCoreMask * 0.03, 0.0, 0.998);
             transmittance *= (1.0 - alphaAtten);
-            if (dot(hit, normalize(ro)) > 0.0) frontTransmittance *= (1.0 - alphaAtten * isFrontDisk);
+            if (dot(hit, normalize(ro)) > 0.25 * rs) frontTransmittance *= (1.0 - alphaAtten);
             if (transmittance < 0.005) break;
           }
+
 // ==================== [BLOCCO BH-02B — PARTE 5B DI 5: GETTI, ANELLO FOTONICO SOTTILE & CHIUSURA] ====================
           if (uShowJet > 0.5) {
             float sameHemi = step(0.0, hit.y * ro.y), topDownOpen = smoothstep(0.38, 0.92, abs(uTilt)) * sameHemi;
