@@ -15,6 +15,7 @@
 <body>
 <script>
 
+
 // ==================== [BLOCCO BH-01] APERTURA MODALE BUCO NERO DA SOLAR 3D & SHADER ====================
 (function () {
   'use strict';
@@ -76,14 +77,16 @@ precision highp float;
         return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
       }
 
-      float fastNoise2(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
+      float fastNoise3(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        vec3 u = f * f * (3.0 - 2.0 * f);
         return mix(
-          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-          u.y
+          mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), u.x),
+              mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), u.x), u.y),
+          mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), u.x),
+              mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), u.x), u.y),
+          u.z
         );
       }
 
@@ -125,13 +128,12 @@ precision highp float;
 
 
 // ==================== [BLOCCO BH-02B] BUCO NERO + PIANETA DI MILLER SFOCATO & TRANSITO ====================
-      uniform float uDiskScale, uShowMiller, uHasMillerTex, uPortraitOffset;
+      uniform float uDiskScale, uShowMiller, uHasMillerTex;
       uniform sampler2D uMillerTex;
 
       void main() {
         float cr = cos(uRoll), sr = sin(uRoll);
         vec2 rotUv = vec2(vUv.x * uAspect * cr - vUv.y * sr, vUv.x * uAspect * sr + vUv.y * cr);
-        rotUv.y -= uPortraitOffset;
         float camDist = 12.2 / max(0.2, uZoom);
         vec3 ro = vec3(0.0, sin(uTilt) * camDist, cos(uTilt) * camDist);
         vec3 fwd = normalize(-ro);
@@ -142,7 +144,6 @@ precision highp float;
         float rs = 0.94 * max(0.2, uMass);
         float rInner = rs * 2.28;
         float rOuter = rs * 10.6 * max(0.65, uDiskScale);
-        float maxHalfH = 0.85 * max(0.2, uMass);
 
         float millerOrbitR = rs * 5.85;
         float millerAng = 2.68 + uTime * 0.08;
@@ -158,19 +159,15 @@ precision highp float;
         vec3 L = cross(pos, vel);
         float h2 = dot(L, L);
         float viewSide = sign(uTilt + 0.0001), zoomDarkness = smoothstep(0.90, 1.65, uZoom);
-        float rollSymmetry = abs(cr);
 
-        for (int i = 0; i < 88; i++) {
+        for (int i = 0; i < 110; i++) {
           float r = length(pos);
           if (r <= rs * 1.01) { captured = true; break; }
-          if (r > 23.0 && dot(pos, vel) > 0.0) break;
+          if (r > 24.0 && dot(pos, vel) > 0.0) break;
 
           float rScaled = r / max(0.25, rs);
-          bool inDiskZone = (abs(pos.y) < maxHalfH * 1.4 && r < rOuter * 1.12);
-          float dLam = inDiskZone
-            ? clamp(0.016 * rScaled * rScaled * rs, 0.011 * rs, 0.28)
-            : clamp(0.048 * rScaled * rScaled * rs, 0.022 * rs, 0.85);
-          dLam = min(dLam, max(0.010 * rs, (abs(pos.y) + 0.02 * rs) / max(0.16, abs(vel.y)) * 0.48));
+          float dLam = clamp(0.024 * rScaled * rScaled * rs, 0.012 * rs, 0.50);
+          dLam = min(dLam, max(0.009 * rs, (abs(pos.y) + 0.02 * rs) / max(0.16, abs(vel.y)) * 0.48));
 
           float r2 = r * r, r5 = r2 * r2 * r;
           vec3 acc = (-1.5 * rs * h2 / max(0.0001, r5)) * pos;
@@ -199,9 +196,8 @@ precision highp float;
             float rNorm = max(0.42, rXZ / max(0.2, rs)), logR = log(rNorm);
             float tightRings = (48.0 / rNorm) - (20.0 * logR), swirl = phase + logR * 1.15;
 
-            vec2 mriCoord = vec2(cos(swirl) * 1.7 + sin(swirl) * 0.9, tightRings * 0.22 + hit.y * 2.4);
-            float dustGrain = fastNoise2(mriCoord);
-            float dustFine = fastNoise2(mriCoord * 2.35 + vec2(3.7, -hit.y * 4.2));
+            float dustGrain = fastNoise3(vec3(cos(swirl) * 1.65, sin(swirl) * 1.65, tightRings * 0.18 + hit.y * 2.0));
+            float dustFine = fastNoise3(vec3(cos(swirl * 2.0) * 3.8, sin(swirl * 2.0) * 3.8, tightRings * 0.45 - hit.y * 5.0));
 
             float warp = (dustGrain - 0.5) * 2.1;
             float ring1 = 0.5 + 0.5 * sin(tightRings * 1.25 + warp), ring2 = 0.5 + 0.5 * cos(tightRings * 2.25 + warp * 1.1);
@@ -221,8 +217,7 @@ precision highp float;
             float gravRedshift = sqrt(clamp(1.0 - rs / max(rXZ, rs * 1.06), 0.35, 1.0));
 
             float screenSide = rotUv.y * viewSide;
-            float sameSideBoost = smoothstep(-0.12, 0.22, screenSide) * rollSymmetry;
-            float oppositeSideTint = smoothstep(0.08, -0.25, screenSide) * rollSymmetry;
+            float sameSideBoost = smoothstep(-0.12, 0.22, screenSide), oppositeSideTint = smoothstep(0.08, -0.25, screenSide);
             float hotDist = (rXZ - (rInner + 0.08 * uMass)) / max(0.05, 0.34 * uMass);
             float innerWhiteCore = exp(-hotDist * hotDist) * (0.58 + 0.36 * sameSideBoost);
 
@@ -292,7 +287,6 @@ precision highp float;
         vec3 whiteCoreTint = mix(blackbody(0.95, uPalette), vec3(1.0, 0.99, 0.95), 0.92);
         vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.88, 0.54), 0.78);
         float screenR = length(rotUv);
-        float diskOcclusion = pow(clamp(transmittance, 0.0, 1.0), 2.2);
 
         if (!hitMiller || millerDistFromCam > camDist) {
           float impactB = length(L);
@@ -304,7 +298,7 @@ precision highp float;
           float softRimCore = exp(-pow(dB / max(0.018, rimSpread), 2.0));
           float softGoldAura = exp(-pow((dB - 0.015 * rs) / max(0.045, 0.11 * uMass), 2.0));
           float rimBlend = mix(0.25 * (1.0 - zoomDarkness * 0.85), 1.0, innerDarkMask);
-          accCol += (whiteCoreTint * softRimCore * 2.15 + goldRadiantTint * softGoldAura * 1.05) * rimBlend * diskOcclusion;
+          accCol += (whiteCoreTint * softRimCore * 2.15 + goldRadiantTint * softGoldAura * 1.05) * rimBlend * (0.35 + 0.65 * transmittance);
         }
 
         if (!captured && !hitMiller) {
@@ -315,14 +309,14 @@ precision highp float;
             float logDist = log(max(0.04, rRatio - 1.45));
             float spiral1 = 0.5 + 0.5 * sin(sAng * 3.0 - logDist * 7.5 - spinSpeed);
             float spiral2 = 0.5 + 0.5 * sin(sAng * 5.0 - logDist * 11.0 - spinSpeed * 1.35 + 1.4);
-            float flowNoise = fastNoise2(vec2(cos(sAng - spinSpeed * 0.4) * 2.2 + sin(sAng - spinSpeed * 0.4) * 1.1, logDist * 3.5 + uTime * 0.65));
+            float flowNoise = fastNoise3(vec3(cos(sAng - spinSpeed * 0.4) * 2.2, sin(sAng - spinSpeed * 0.4) * 2.2, logDist * 3.5 + uTime * 0.65));
             float beam = pow(spiral1 * 0.62 + spiral2 * 0.38, 3.2) * smoothstep(0.32, 0.88, flowNoise);
             float suctionMask = smoothstep(1.49, 1.55, rRatio) * (1.0 - smoothstep(1.85, 2.55, rRatio));
-            accCol += mix(goldRadiantTint, whiteCoreTint, 0.72) * beam * suctionMask * 1.55 * diskOcclusion;
+            accCol += mix(goldRadiantTint, whiteCoreTint, 0.72) * beam * suctionMask * 1.55 * (0.35 + 0.65 * transmittance);
           }
 
           accCol += transmittance * bgSky(normalize(vel), exp(-screenR * 1.25), uPalette);
-          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.26 * diskOcclusion;
+          accCol += mix(blackbody(0.45, uPalette), goldRadiantTint, 0.35) * exp(-max(0.0, screenR - 0.16) * 1.95) * 0.26 * (0.25 + 0.75 * transmittance);
         }
 
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
@@ -440,18 +434,18 @@ precision highp float;
 
     const topBar = document.createElement('div');
     topBar.id = 'bhTopBar';
-    topBar.style.cssText = 'position:fixed;top:10px;left:10px;right:10px;z-index:4;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;pointer-events:none;flex-wrap:wrap;';
+    topBar.style.cssText = 'position:fixed;top:12px;left:12px;right:12px;z-index:4;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;pointer-events:none;';
     topBar.innerHTML = `
-      <div id="bhSelectWrap" style="display:flex;flex-direction:column;gap:4px;pointer-events:auto;flex:1 1 180px;min-width:140px;max-width:340px;">
-        <select id="bhTypeSelect" style="width:100%;padding:6px 8px;border-radius:10px;border:1px solid rgba(212,175,55,0.65);background:rgba(5,9,20,0.92);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:10px;font-weight:800;cursor:pointer;outline:none;box-shadow:0 4px 16px rgba(0,0,0,0.65);">
+      <div id="bhSelectWrap" style="display:flex;flex-direction:column;gap:4px;pointer-events:auto;max-width:calc(100vw - 235px);">
+        <select id="bhTypeSelect" style="width:100%;padding:7px 9px;border-radius:11px;border:1px solid rgba(212,175,55,0.65);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:10px;font-weight:800;cursor:pointer;outline:none;box-shadow:0 4px 16px rgba(0,0,0,0.5);">
           ${BH_CATALOG.map((b, i) => `<option value="${i}" style="background:#050914;color:#f8fafc;">⚫ ${b.name}</option>`).join('')}
         </select>
-        <div id="bhSubBadge" style="font-family:Orbitron,sans-serif;font-size:8.5px;font-weight:700;color:#7dd3fc;padding:2px 6px;border-radius:6px;background:rgba(5,9,20,0.85);width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+        <div id="bhSubBadge" style="font-family:Orbitron,sans-serif;font-size:8.5px;font-weight:700;color:#7dd3fc;padding:2px 6px;border-radius:6px;background:rgba(5,9,20,0.65);backdrop-filter:blur(6px);width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
       </div>
-      <div style="display:flex;align-items:center;gap:4px;pointer-events:auto;flex-shrink:0;margin-left:auto;">
-        <button id="bhProfileBtn" type="button" title="Vista di profilo (0°)" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.55);background:rgba(5,9,20,0.92);color:#7dd3fc;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">👁️ Profilo</button>
-        <button id="bhResetViewBtn" type="button" title="Ripristina inquadratura" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(212,175,55,0.55);background:rgba(5,9,20,0.92);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">⊕ Reset</button>
-        <button id="bhInfoOpenBtn" type="button" title="Scheda scientifica" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.75);background:rgba(14,116,144,0.65);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">ℹ️ Info</button>
+      <div style="display:flex;align-items:center;gap:4px;pointer-events:auto;flex-shrink:0;">
+        <button id="bhProfileBtn" type="button" title="Vista di profilo (0°)" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(56,189,248,0.55);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#7dd3fc;font-family:Orbitron,sans-serif;font-size:9.5px;font-weight:800;cursor:pointer;">👁️ Profilo</button>
+        <button id="bhResetViewBtn" type="button" title="Ripristina inquadratura" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(212,175,55,0.55);background:rgba(5,9,20,0.82);backdrop-filter:blur(10px);color:#f3e5ab;font-family:Orbitron,sans-serif;font-size:9.5px;font-weight:800;cursor:pointer;">⊕ Reset</button>
+        <button id="bhInfoOpenBtn" type="button" title="Scheda scientifica" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(56,189,248,0.75);background:rgba(14,116,144,0.35);backdrop-filter:blur(10px);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:9.5px;font-weight:800;cursor:pointer;">ℹ️ Info</button>
         <button id="bhPureBtn" type="button" title="Nascondi scritte e badge" style="${roundBtnBase}${styleStarBtn}">${svgStar}</button>
         <button id="bhEyeBtn" type="button" title="Nascondi tutto l'HUD" style="${roundBtnBase}${styleEyeBtn}">${svgEye}</button>
         <button id="bhCloseModalBtn" type="button" title="Torna al Sistema Solare 3D" style="${roundBtnBase}${styleClsBtn}">${svgCls}</button>
@@ -459,16 +453,6 @@ precision highp float;
     `;
     wrap.appendChild(topBar);
     const topRight = topBar;
-    const rotateHint = document.createElement('div');
-    rotateHint.id = 'bhRotateHint';
-    rotateHint.style.cssText = 'display:none;position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:6;width:min(92vw,360px);padding:6px 10px;border-radius:10px;background:rgba(5,9,20,0.94);border:1px solid rgba(212,175,55,0.65);color:#f3e5ab;font-size:10.5px;font-weight:700;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,0.75);';
-    rotateHint.innerHTML = `<span style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">📱↻</span><span>Ruota lo schermo in orizzontale per la vista completa</span></span><button id="bhCloseRotateHint" type="button" style="background:none;border:none;color:#94a3b8;font-size:13px;font-weight:900;cursor:pointer;padding:0 2px;">✕</button>`;
-    wrap.appendChild(rotateHint);
-    let rotateHintDismissed = false;
-    rotateHint.querySelector('#bhCloseRotateHint').onclick = () => {
-      rotateHintDismissed = true;
-      rotateHint.style.display = 'none';
-    };
 
     const restoreEyeBtn = document.createElement('button');
     restoreEyeBtn.id = 'bhRestoreEyeBtn';
@@ -479,16 +463,16 @@ precision highp float;
     wrap.appendChild(restoreEyeBtn);
 
     const infoCard = document.createElement('div');
-    infoCard.style.cssText = 'display:none;position:fixed;inset:0;z-index:10;background:rgba(2,5,12,0.88);align-items:center;justify-content:center;padding:16px;';
+    infoCard.style.cssText = 'display:none;position:fixed;inset:0;z-index:10;background:rgba(2,5,12,0.78);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;';
     wrap.appendChild(infoCard);
 
     function renderInfoModal() {
       const item = BH_CATALOG[curIdx];
       const palNames = ['Bronzo-Platino', 'Ambra EHT / NASA', 'Raggi X Blu', 'Quasar UV/IR'];
-      infoCard.innerHTML = `<div style="width:min(92vw,440px);max-height:82vh;overflow-y:auto;background:rgba(5,9,20,0.98);border:1.5px solid rgba(212,175,55,0.65);border-radius:16px;padding:15px;color:#f8fafc;box-shadow:0 12px 36px rgba(0,0,0,0.85);">
+      infoCard.innerHTML = `<div style="width:min(92vw,440px);max-height:82vh;overflow-y:auto;background:rgba(5,9,20,0.96);border:1.5px solid rgba(212,175,55,0.65);border-radius:16px;padding:15px;color:#f8fafc;box-shadow:0 12px 36px rgba(0,0,0,0.75);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <div><div style="font-family:Orbitron,sans-serif;font-size:14px;font-weight:900;color:#f3e5ab;">⚫ ${item.name}</div><div style="font-size:11px;color:#38bdf8;font-weight:700;">${item.subIt}</div></div>
-          <button id="bhCloseInfoBtn" type="button" style="width:28px;height:28px;border-radius:50%;border:1.5px solid #f87171;background:rgba(153,27,27,0.85);color:#fca5a5;font-weight:900;cursor:pointer;">✕</button>
+          <button id="bhCloseInfoBtn" type="button" style="width:28px;height:28px;border-radius:50%;border:1.5px solid #f87171;background:rgba(153,27,27,0.75);color:#fca5a5;font-weight:900;cursor:pointer;">✕</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-size:10px;font-weight:700;">
           <span style="padding:3px 7px;border-radius:6px;background:rgba(212,175,55,0.16);border:1px solid rgba(212,175,55,0.4);color:#f3e5ab;">Scala: ${item.mass.toFixed(2)}×</span>
@@ -496,7 +480,7 @@ precision highp float;
           <span style="padding:3px 7px;border-radius:6px;background:rgba(244,114,182,0.16);border:1px solid rgba(244,114,182,0.4);color:#f9a8d4;">Spettro: ${palNames[item.pal] || 'Relativistico'}</span>
         </div>
         <div style="font-size:12px;line-height:1.45;color:#e2e8f0;padding:9px 10px;background:rgba(56,189,248,0.09);border-left:3px solid #38bdf8;border-radius:8px;margin-bottom:9px;">${item.descIt}</div>
-        <div style="display:flex;flex-direction:column;gap:4px;font-size:11.5px;">${item.rows.map(r => `<div style="display:flex;justify-content:space-between;padding:5px 8px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.2);border-radius:7px;"><span style="color:#cbd5e1;">${r[0]}</span><span style="font-family:Orbitron,sans-serif;font-size:10.5px;color:#f3e5ab;font-weight:700;">${r[1]}</span></div>`).join('')}</div>
+        <div style="display:flex;flex-direction:column;gap:4px;font-size:11.5px;">${item.rows.map(r => `<div style="display:flex;justify-content:space-between;padding:5px 8px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.2);border-radius:7px;"><span style="color:#cbd5e1;">${r[0]}</span><span style="font-family:Orbitron,sans-serif;font-size:10.5px;color:#f3e5ab;font-weight:700;">${r[1]}</span></div>`).join('')}</div>
       </div>`;
       infoCard.querySelector('#bhCloseInfoBtn').onclick = () => { infoCard.style.display = 'none'; };
     }
@@ -507,37 +491,37 @@ precision highp float;
 // ==================== [BLOCCO BH-04] CURSORI MASSA/ROTAZIONE & SETUP WEBGL + TEXTURE ENCELADO ====================
     const hud = document.createElement('div');
     hud.id = 'bhBottomHud';
-    hud.style.cssText = 'position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:2;width:min(calc(100vw - 16px),460px);padding:6px 9px;border-radius:12px;background:rgba(5,9,20,0.92);border:1px solid rgba(56,189,248,0.42);display:flex;flex-direction:column;gap:5px;box-shadow:0 6px 22px rgba(0,0,0,0.75);';
+    hud.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2;width:min(calc(100vw - 24px),470px);padding:8px 12px;border-radius:14px;background:rgba(5,9,20,0.86);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,0.42);display:flex;flex-direction:column;gap:6px;';
     hud.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:nowrap;overflow-x:auto;">
-        <div id="bhPalBtns" style="display:flex;gap:3px;flex-shrink:0;">
-          <button type="button" data-pal="0" style="padding:3px 6px;border-radius:6px;border:1px solid #f3e5ab;background:rgba(212,175,55,0.3);color:#f3e5ab;font-size:9.5px;font-weight:800;cursor:pointer;">Gargantua</button>
-          <button type="button" data-pal="1" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#fdba74;font-size:9.5px;font-weight:800;cursor:pointer;">NASA</button>
-          <button type="button" data-pal="2" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#7dd3fc;font-size:9.5px;font-weight:700;cursor:pointer;">Quasar</button>
-          <button type="button" data-pal="3" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#f9a8d4;font-size:9.5px;font-weight:700;cursor:pointer;">IR</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <div id="bhPalBtns" style="display:flex;gap:4px;">
+          <button type="button" data-pal="0" style="padding:4px 8px;border-radius:7px;border:1px solid #f3e5ab;background:rgba(212,175,55,0.3);color:#f3e5ab;font-size:10px;font-weight:800;cursor:pointer;">Gargantua</button>
+          <button type="button" data-pal="1" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#fdba74;font-size:10px;font-weight:800;cursor:pointer;">NASA</button>
+          <button type="button" data-pal="2" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#7dd3fc;font-size:10px;font-weight:700;cursor:pointer;">Quasar</button>
+          <button type="button" data-pal="3" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#f9a8d4;font-size:10px;font-weight:700;cursor:pointer;">IR</button>
         </div>
-        <div id="bhSpdBtns" style="display:flex;gap:3px;flex-shrink:0;">
-          <button type="button" data-spd="0" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#cbd5e1;font-size:9.5px;font-weight:800;cursor:pointer;">⏸</button>
-          <button type="button" data-spd="1" style="padding:3px 6px;border-radius:6px;border:1px solid #38bdf8;background:rgba(56,189,248,0.28);color:#fff;font-size:9.5px;font-weight:800;cursor:pointer;">1×</button>
-          <button type="button" data-spd="2.5" style="padding:3px 6px;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#cbd5e1;font-size:9.5px;font-weight:800;cursor:pointer;">2.5×</button>
+        <div id="bhSpdBtns" style="display:flex;gap:4px;">
+          <button type="button" data-spd="0" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:10px;font-weight:800;cursor:pointer;">⏸</button>
+          <button type="button" data-spd="1" style="padding:4px 8px;border-radius:7px;border:1px solid #38bdf8;background:rgba(56,189,248,0.28);color:#fff;font-size:10px;font-weight:800;cursor:pointer;">1×</button>
+          <button type="button" data-spd="2.5" style="padding:4px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#cbd5e1;font-size:10px;font-weight:800;cursor:pointer;">2.5×</button>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;">
-        <label style="display:flex;flex-direction:column;gap:1px;font-size:9.5px;color:#f3e5ab;">
+        <label style="display:flex;flex-direction:column;gap:2px;font-size:10px;color:#f3e5ab;">
           <span style="display:flex;justify-content:space-between;"><span>Massa (Rs)</span><span id="bhMassVal">1.00×</span></span>
-          <input id="bhMassSlider" type="range" min="0.35" max="1.45" step="0.01" value="1.00" style="width:100%;height:14px;accent-color:#d4af37;cursor:pointer;">
+          <input id="bhMassSlider" type="range" min="0.35" max="1.45" step="0.01" value="1.00" style="width:100%;accent-color:#d4af37;cursor:pointer;">
         </label>
-        <label style="display:flex;flex-direction:column;gap:1px;font-size:9.5px;color:#7dd3fc;">
+        <label style="display:flex;flex-direction:column;gap:2px;font-size:10px;color:#7dd3fc;">
           <span style="display:flex;justify-content:space-between;"><span>Rotazione (a*)</span><span id="bhSpinVal">0.998</span></span>
-          <input id="bhSpinSlider" type="range" min="0.00" max="0.998" step="0.002" value="0.998" style="width:100%;height:14px;accent-color:#38bdf8;cursor:pointer;">
+          <input id="bhSpinSlider" type="range" min="0.00" max="0.998" step="0.002" value="0.998" style="width:100%;accent-color:#38bdf8;cursor:pointer;">
         </label>
       </div>
-      <div id="bhHintLine" style="font-size:9px;color:#94a3b8;text-align:center;">☝️ Trascina per inclinare · Rotella/Pinch per Zoom</div>
+      <div style="font-size:10px;color:#94a3b8;text-align:center;">☝️ Trascina per inclinare · Rotella/Pinch per Zoom</div>
     `;
     wrap.appendChild(hud);
     document.body.appendChild(wrap);
 
-    const gl = can.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    const gl = can.getContext('webgl', { antialias: false, alpha: false });
     if (!gl) { alert('WebGL non disponibile'); return; }
 
     const mkSh = (t, s) => {
@@ -564,6 +548,22 @@ precision highp float;
     const millerTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, millerTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([180, 210, 235, 255]));
+    const encImg = new Image();
+    encImg.onload = () => {
+      if (encImg.naturalWidth > 0) {
+        gl.bindTexture(gl.TEXTURE_2D, millerTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, encImg);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        hasMillerTex = 1.0;
+      }
+    };
+    encImg.onerror = () => {
+      if (!encImg.dataset.triedPng) { encImg.dataset.triedPng = '1'; encImg.src = 'assets/tex_enceladus.png'; }
+    };
+    encImg.src = 'assets/tex_enceladus.jpg';
 
     let tiltDeg = BH_CATALOG[0].tilt, rollDeg = BH_CATALOG[0].roll, speedMult = 1.0, zoomMult = 1.06;
     let spinVal = BH_CATALOG[0].spin, massVal = BH_CATALOG[0].mass;
@@ -583,25 +583,12 @@ precision highp float;
     spinSlider.oninput = () => { spinVal = parseFloat(spinSlider.value) || 0.0; syncSliders(); };
 
 // ==================== [BLOCCO BH-05] CONTROLLI 3D, STELLA/OCCHIO, LOOP 60 FPS & TASTO IN MENU SOLAR 3D ====================
-    const updateOrientationLayout = () => {
-      const winW = window.innerWidth, winH = window.innerHeight;
-      const isPortrait = winH > winW && winW < 900;
-      const hintEl = document.getElementById('bhHintLine');
-      if (hintEl) hintEl.style.display = isPortrait ? 'none' : 'block';
-      if (rotateHint) {
-        const showHint = isPortrait && !rotateHintDismissed && !BH_STATE.cinemaMode && !BH_STATE.pureUniverse;
-        rotateHint.style.display = showHint ? 'flex' : 'none';
-      }
-    };
-    window.addEventListener('resize', updateOrientationLayout);
-    window.addEventListener('orientationchange', updateOrientationLayout);
-
     const applyPaletteUI = (palVal) => {
       gl.useProgram(prog);
       if (uPaletteLoc) gl.uniform1f(uPaletteLoc, palVal);
       hud.querySelectorAll('#bhPalBtns button').forEach(x => {
         const act = Math.abs(parseFloat(x.getAttribute('data-pal')) - palVal) < 0.1;
-        x.style.background = act ? 'rgba(212,175,55,0.32)' : 'rgba(15,23,42,0.85)';
+        x.style.background = act ? 'rgba(212,175,55,0.32)' : 'rgba(15,23,42,0.7)';
         x.style.borderColor = act ? '#f3e5ab' : 'rgba(148,163,184,0.35)';
       });
     };
@@ -618,7 +605,6 @@ precision highp float;
       showBhToast(item.name, item.subIt, toastCols[item.pal] || '#f3e5ab');
     };
     selectBlackHoleType(0);
-    updateOrientationLayout();
 
     document.getElementById('bhTypeSelect').onchange = (e) => selectBlackHoleType(parseInt(e.target.value, 10) || 0);
     hud.querySelectorAll('#bhPalBtns button').forEach(b => { b.onclick = () => applyPaletteUI(parseFloat(b.getAttribute('data-pal')) || 0.0); });
@@ -642,7 +628,6 @@ precision highp float;
       pureBtn.style.background = on
         ? 'radial-gradient(circle at 30% 25%,rgba(180,83,9,0.92),rgba(5,9,20,0.96))'
         : 'radial-gradient(circle at 30% 25%,rgba(68,56,24,0.85),rgba(5,9,20,0.96))';
-      updateOrientationLayout();
     };
 
     // Tasto 👁️ Occhio: nasconde completamente tutta la UI lasciando solo il buco nero a schermo intero
@@ -653,7 +638,6 @@ precision highp float;
       hud.style.display = hideAll ? 'none' : 'flex';
       bhToast.style.opacity = '0';
       restoreEyeBtn.style.display = hideAll ? 'flex' : 'none';
-      updateOrientationLayout();
     };
     topRight.querySelector('#bhEyeBtn').onclick = toggleBhCinema;
     restoreEyeBtn.onclick = toggleBhCinema;
@@ -667,11 +651,12 @@ precision highp float;
         speedMult = Number.isFinite(v) ? v : 1.0;
         hud.querySelectorAll('#bhSpdBtns button').forEach(x => {
           const act = x === b;
-          x.style.background = act ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.85)';
+          x.style.background = act ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.7)';
           x.style.borderColor = act ? '#38bdf8' : 'rgba(148,163,184,0.35)';
         });
       };
     });
+
     let lastX = 0, lastY = 0, dragging = false, pinchStart = 0;
     can.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
     window.addEventListener('pointermove', e => {
@@ -734,14 +719,9 @@ precision highp float;
   };
 
   // ==================== INIEZIONE AUTOMATICA TASTO NEL MENU "OGGETTI CELESTI" DI SOLAR 3D ====================
-  let injectTimer = null;
   function injectBlackHoleButtonInSolar3D() {
     const list = document.getElementById('s3dBodyDropdownList');
-    if (!list) return;
-    if (document.getElementById('s3dOpenBlackHoleBtn')) {
-      if (injectTimer) { clearInterval(injectTimer); injectTimer = null; }
-      return;
-    }
+    if (!list || document.getElementById('s3dOpenBlackHoleBtn')) return;
     const isEnLang = (document.documentElement.lang || '').toLowerCase().startsWith('en');
     const btn = document.createElement('button');
     btn.id = 's3dOpenBlackHoleBtn';
@@ -753,15 +733,14 @@ precision highp float;
     const galBtn = document.getElementById('s3dSelectGalacticBtn');
     if (galBtn && galBtn.nextSibling) list.insertBefore(btn, galBtn.nextSibling);
     else list.insertBefore(btn, list.firstChild);
-    if (injectTimer) { clearInterval(injectTimer); injectTimer = null; }
   }
+
+  setInterval(injectBlackHoleButtonInSolar3D, 350);
 
   // Avvio automatico quando aperto come file index standalone in Chrome
   function bootStandaloneBlackHole() {
     if (!document.getElementById('s3dBodyDropdownList') && typeof window.openBlackHole3D === 'function') {
       window.openBlackHole3D();
-    } else {
-      injectTimer = setInterval(injectBlackHoleButtonInSolar3D, 350);
     }
   }
   if (document.readyState === 'loading') {
@@ -773,3 +752,4 @@ precision highp float;
 </script>
 </body>
 </html>
+
