@@ -168,8 +168,13 @@ precision highp float;
         vec3 rd = normalize(fwd * (1.55 * fovAspect) + rotUv.x * right + rotUv.y * up);
 
         float rs = 0.94 * max(0.2, uMass);
-        float rInner = rs * 2.38;
+        float iscoFactor = mix(2.38, 1.48, pow(clamp(uSpin, 0.0, 1.0), 1.4));
+        float rInner = rs * iscoFactor;
         float rOuter = rs * 10.6 * max(0.65, uDiskScale);
+
+        // Parametri relativistici dell'ombra di Kerr (frame-dragging e appiattimento a "D" sul lato progrado)
+        float kerrShiftX = 0.24 * uSpin * cos(uTilt) * rs;
+        float kerrDFlatten = 0.16 * uSpin * cos(uTilt);
 
         float millerOrbitR = rs * 5.85;
         float millerAng = 2.68 + uTime * 0.08;
@@ -191,7 +196,12 @@ precision highp float;
 
         for (int i = 0; i < 110; i++) {
           float r = length(pos);
-          if (r <= rs * 1.01) { captured = true; break; }
+          // Effetto frame-dragging di Kerr sull'orizzonte apparente (lato progrado x < 0 schiacciato a "D")
+          vec3 kerrPos = pos - vec3(kerrShiftX, 0.0, 0.0);
+          float kerrXScale = 1.0 + kerrDFlatten * smoothstep(0.0, -rs * 1.4, kerrPos.x);
+          float rKerr = length(vec3(kerrPos.x * kerrXScale, kerrPos.y, kerrPos.z));
+
+          if (rKerr <= rs * 1.01) { captured = true; break; }
           if (r > 24.0 && dot(pos, vel) > 0.0) break;
 
           float rScaled = r / max(0.25, rs);
@@ -210,16 +220,23 @@ precision highp float;
           vec3 acc = (-1.5 * rs * h2 / max(0.0001, r5)) * pos;
           vec3 nextPos = pos + vel * dLam + 0.5 * acc * dLam * dLam;
           float nr = length(nextPos);
-          if (nr <= rs * 1.01) { captured = true; break; }
+          vec3 nextKerrPos = nextPos - vec3(kerrShiftX, 0.0, 0.0);
+          float nextKerrXScale = 1.0 + kerrDFlatten * smoothstep(0.0, -rs * 1.4, nextKerrPos.x);
+          float nrKerr = length(vec3(nextKerrPos.x * nextKerrXScale, nextKerrPos.y, nextKerrPos.z));
+          if (nrKerr <= rs * 1.01) { captured = true; break; }
 
           float nr2 = nr * nr, nr5 = nr2 * nr2 * nr;
           vec3 nextVel = vel + 0.5 * (acc + (-1.5 * rs * h2 / max(0.0001, nr5)) * nextPos) * dLam;
 
           vec3 seg = nextPos - pos;
           float tClosest = clamp(-dot(pos, seg) / max(1e-8, dot(seg, seg)), 0.0, 1.0);
-          float rSeg = length(pos + seg * tClosest);
-          minR = min(minR, rSeg);
-          if (rSeg <= rs * 1.01) { captured = true; break; }
+          vec3 closestPt = pos + seg * tClosest;
+          float rSeg = length(closestPt);
+          vec3 closeKerr = closestPt - vec3(kerrShiftX, 0.0, 0.0);
+          float closeKerrScale = 1.0 + kerrDFlatten * smoothstep(0.0, -rs * 1.4, closeKerr.x);
+          float rSegKerr = length(vec3(closeKerr.x * closeKerrScale, closeKerr.y, closeKerr.z));
+          minR = min(minR, rSegKerr);
+          if (rSegKerr <= rs * 1.01) { captured = true; break; }
 
           bool crossedPlane = (pos.y > 0.0 && nextPos.y <= 0.0) || (pos.y < 0.0 && nextPos.y >= 0.0);
           vec3 hit = mix(pos, nextPos, crossedPlane ? clamp(-pos.y / (nextPos.y - pos.y), 0.0, 1.0) : 0.5);
@@ -345,10 +362,14 @@ precision highp float;
             float radialDarkening = mix(0.34, 1.32, smoothstep(0.08, 0.76, radialU));
             float darkDust = clamp((darkDustRaw * (0.68 + 0.34 * closeUpMask) + edgeGranularBoost) * radialDarkening * (1.0 - innerCoreMask * 0.90), 0.0, 0.95);
 
-            float beta = clamp(sqrt(0.5 * rs / max(rXZ, rs * 1.02)) * (0.85 + 0.28 * uSpin), 0.08, 0.78);
-            float cosTheta = dot(normalize(vec3(hit.z, 0.0, -hit.x) + vec3(1e-5, 0.0, 0.0)), -rd);
-            float dopplerGentle = clamp(1.0 + 0.34 * beta * cosTheta, 0.74, 1.42);
-            float gravRedshift = sqrt(clamp(1.0 - rs / max(rXZ, rs * 1.06), 0.35, 1.0));
+            // Fattore Doppler Relativistico Reale g = sqrt(1 - beta^2) / (1 - beta * cosTheta) modulato dallo spin a*
+            float beta = clamp(sqrt(0.5 * rs / max(rXZ, rs * 1.02)) * (0.62 + 0.42 * uSpin), 0.06, 0.74);
+            float cosTheta = dot(normalize(vec3(-hit.z, 0.0, hit.x) + vec3(1e-5, 0.0, 0.0)), -rd);
+            float gammaLor = inversesqrt(max(0.18, 1.0 - beta * beta));
+            float gDopplerRaw = clamp(1.0 / (gammaLor * (1.0 - beta * cosTheta)), 0.55, 1.85);
+            float dopplerGentle = mix(1.0, gDopplerRaw, 0.42 + 0.48 * uSpin);
+            float beamingIntensity = pow(dopplerGentle, 1.85);
+            float gravRedshift = sqrt(clamp(1.0 - rs / max(rXZ, rs * 1.06), 0.38, 1.0));
 
             // Strati concentrici fitti di plasma che spiraleggiano e vengono inghiottiti dall'orizzonte (linee continue)
             float fineRingWave1 = 0.5 + 0.5 * sin(tightRings * 2.35 + warp * 1.45);
@@ -367,15 +388,15 @@ precision highp float;
                            + wisps * 0.22 * (1.0 - radialU * 0.48) + infallStriations * 0.16 * (1.0 - radialU * 0.55) + innerWhiteCore
                            + equatorFill * 0.14 * clumpLuminance * innerCoreMask + farBoost * 0.12 * clumpLuminance * (1.0 - radialU * 0.65)
                            - darkDust * 0.68 - darkGranularSpecks * 0.38 - oppositeSideTint * 0.20 * (1.0 - farBoost);
-            float temp = clamp(baseTemp * mix(0.84, 1.18, (dopplerGentle - 0.74) / 0.68) * gravRedshift, 0.0, 1.0);
+            float temp = clamp(baseTemp * mix(0.76, 1.32, clamp((dopplerGentle - 0.62) / 0.95, 0.0, 1.0)) * gravRedshift, 0.0, 1.0);
             float stepNorm = length(seg) / max(0.22, rs);
             float layerWeight = clamp(stepNorm * 4.35 + farBoost * 0.42 + innerCoreMask * 0.35, 0.28, 0.98);
             float alpha = clamp(radialFade * vertProf * (0.84 + 0.16 * wisps + 0.36 * granularNebula + 0.24 * darkGranularSpecks + 0.28 * innerCoreMask) * layerWeight * (1.58 + farBoost * 0.60), 0.0, 0.995);
 
-            // Oscuramento fisico del bordo esterno + bagliore acceso dei filamenti interni
+            // Oscuramento fisico del bordo esterno + bagliore acceso dei filamenti interni + Beaming Relativistico
             float outerRimDarken = 1.0 - 0.52 * smoothstep(0.52, 0.98, radialU);
             float innerGlowBoost = 1.0 + 0.42 * infallStriations * (1.0 - smoothstep(0.08, 0.55, radialU));
-            vec3 plasmaCol = blackbody(temp, uPalette) * (0.68 + 1.02 * wisps) * innerGlowBoost * (1.0 - darkDust * 0.82) * outerRimDarken * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * dopplerGentle;
+            vec3 plasmaCol = blackbody(temp, uPalette) * (0.68 + 1.02 * wisps) * innerGlowBoost * (1.0 - darkDust * 0.82) * outerRimDarken * (0.96 + 0.44 * sameSideBoost) * (1.0 - 0.28 * oppositeSideTint * (1.0 - farBoost)) * beamingIntensity;
 
 // ==================== [BLOCCO BH-02B — PARTE 5A DI 5: SPETTRO ACCESO, LINEE DI INGHIOTTIMENTO & BAGLIORI] ====================
             float isGargantua = 1.0 - smoothstep(0.1, 0.5, uPalette);
@@ -466,9 +487,7 @@ precision highp float;
               vec2 jetRelXZ = hit.xz - vec2(cos(helixAngle), sin(helixAngle)) * (rs * (0.035 + 0.115 * smoothstep(0.0, 9.5, hNorm)));
               float rJet = length(jetRelXZ);
               if (rJet < jetRad * 2.4) {
-                float rJetRatio = rJet / max(0.02, jetRad);
-                float cJetRatio = rJet / max(0.01, jetRad * 0.36);
-                float radialJet = exp(-rJetRatio * rJetRatio), coreJet = exp(-cJetRatio * cJetRatio);
+                float radialJet = exp(-pow(rJet / max(0.02, jetRad), 2.0)), coreJet = exp(-pow(rJet / max(0.01, jetRad * 0.36), 2.0));
                 float flowY = hNorm * 1.75 - jetSpeed, ch = cos(helixAngle * 1.5), sh = sin(helixAngle * 1.5);
                 vec2 rotJet = vec2(jetRelXZ.x * ch - jetRelXZ.y * sh, jetRelXZ.x * sh + jetRelXZ.y * ch) / max(0.04, jetRad);
                 float jetNoise = fastNoise3(vec3(rotJet * 1.35, flowY)), jetKnots = fastNoise3(vec3(rotJet * 2.45, flowY * 1.65));
@@ -489,20 +508,25 @@ precision highp float;
         vec3 whiteCoreTint = mix(blackbody(0.95, uPalette), vec3(1.0, 0.99, 0.95), 0.96);
         vec3 goldRadiantTint = mix(blackbody(0.82, uPalette), vec3(1.0, 0.84, 0.38), 0.84);
         float screenR = length(rotUv), ringPlaneDist = dot(-ro, rd);
-        float impactB = length(L), bCrit = 2.5980762 * rs;
+
+        // Parametro d'impatto corretto per l'asimmetria a "D" di Kerr
+        vec3 kerrRo = ro - vec3(kerrShiftX, 0.0, 0.0);
+        vec3 L_kerr = cross(kerrRo, rd);
+        float kerrRingFlatten = 1.0 + 0.085 * uSpin * cos(uTilt) * smoothstep(0.0, -0.5, dot(rd, right));
+        float impactB = length(L_kerr) * kerrRingFlatten;
+        float bCrit = 2.5980762 * rs * (1.0 - 0.055 * uSpin * uSpin);
         float frontDiskOcclude = smoothstep(0.05, 0.65, clamp(frontTransmittance, 0.0, 1.0));
 
         // Anello fotonico sottile e naturale (resta dietro a Miller quando Miller passa davanti!)
         if (!(hitMiller && (millerDistFromCam < ringPlaneDist))) {
           float dB = impactB - bCrit;
-          float nCore = dB / max(0.022, 0.044 * uMass);
-          float nFeather = dB / max(0.048, 0.095 * uMass);
-          float softWhiteCore = exp(-nCore * nCore);
-          float softWhiteFeather = exp(-nFeather * nFeather);
-          accCol += whiteCoreTint * (softWhiteCore * 1.65 + softWhiteFeather * 0.55) * frontDiskOcclude;
+          float softWhiteCore = exp(-pow(dB / max(0.022, 0.044 * uMass), 2.0));
+          float softWhiteFeather = exp(-pow(dB / max(0.048, 0.095 * uMass), 2.0));
+          float ringBeaming = mix(1.0, 1.0 + 0.35 * uSpin * (-dot(rd, right)), 0.65);
+          accCol += whiteCoreTint * (softWhiteCore * 1.65 + softWhiteFeather * 0.55) * ringBeaming * frontDiskOcclude;
         }
 
-        // Animazioni di spaghettificazione + Effetto lente gravitazionale sulle stelle intorno al buco nero
+        // Animazioni di spaghettificazione sincronizzate fisicamente col moto del disco
         if (!captured && !hitMiller) {
           float bExcess = impactB - bCrit;
           if (bExcess > 0.01 * rs && bExcess < 0.78 * rs) {
@@ -514,15 +538,13 @@ precision highp float;
             float tidalNoise = fastNoise3(vec3(cos(sAng + spinSpeed * 0.45) * 2.3, sin(sAng + spinSpeed * 0.45) * 2.3, logDist * 3.6 + uTime * 0.65));
             float spaghettiBeam = pow(max(0.0001, streak1 * 0.60 + streak2 * 0.40), 2.6) * smoothstep(0.28, 0.85, tidalNoise);
             float tidalMask = smoothstep(0.015 * rs, 0.08 * rs, bExcess) * (1.0 - smoothstep(0.32 * rs, 0.78 * rs, bExcess));
-            float sgNorm = bExcess / max(0.08, 0.24 * uMass);
-            float spaghettiGlow = exp(-sgNorm * sgNorm) * smoothstep(0.0, 0.05 * rs, bExcess);
+            float spaghettiGlow = exp(-pow(bExcess / max(0.08, 0.24 * uMass), 2.0)) * smoothstep(0.0, 0.05 * rs, bExcess);
             accCol += (mix(goldRadiantTint, whiteCoreTint, 0.62) * spaghettiBeam * tidalMask * 1.45 + goldRadiantTint * spaghettiGlow * 0.72) * transmittance;
           }
 
-          float lensNorm = max(0.0, bExcess) / max(0.25, 1.35 * rs);
-          float starLensWarp = exp(-lensNorm * lensNorm) * smoothstep(-0.02 * rs, 0.08 * rs, bExcess);
+          float lensWarp = smoothstep(bCrit * 2.55, bCrit * 1.02, impactB);
           float closeSkyDim = smoothstep(0.56, 1.44, nearScale);
-          accCol += transmittance * bgSkyLensed(normalize(vel), exp(-screenR * 1.25), uPalette, starLensWarp) * (1.0 - closeSkyDim * 0.90);
+          accCol += transmittance * bgSkyLensed(normalize(vel), exp(-screenR * 1.25), uPalette, lensWarp) * (1.0 - closeSkyDim * 0.90);
         }
 
         if (!hitMiller) {
@@ -531,7 +553,6 @@ precision highp float;
           vec3 radiantMistCol = mix(blackbody(0.42, uPalette), goldRadiantTint, 0.42);
           accCol += radiantMistCol * ambientSpaceGlow * 0.28 * frontDiskOcclude;
         }
-
 
 // ==================== [BLOCCO BH-02B — PARTE 5B-2 DI 5: CHIUSURA SHADER] ====================
         accCol = (accCol * (2.51 * accCol + 0.03)) / (accCol * (2.43 * accCol + 0.59) + 0.14);
@@ -669,6 +690,7 @@ precision highp float;
         <button id="bhInfoOpenBtn" type="button" title="Scheda scientifica" style="padding:6px 7px;border-radius:9px;border:1px solid rgba(56,189,248,0.75);background:rgba(14,116,144,0.65);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:9px;font-weight:800;cursor:pointer;">ⓘ Info</button>
         <button id="bhPureBtn" type="button" title="Nascondi scritte e badge" style="${roundBtnBase}${styleStarBtn}">${svgStar}</button>
         <button id="bhEyeBtn" type="button" title="Nascondi tutto l'HUD" style="${roundBtnBase}${styleEyeBtn}">${svgEye}</button>
+        <button id="bhCloseModalBtn" type="button" title="Chiudi Buco Nero 3D" style="${roundBtnBase}border:1.5px solid rgba(248,113,113,0.85);background:rgba(153,27,27,0.88);color:#fecaca;font-weight:900;font-size:13px;">✕</button>
       </div>
     `;
     wrap.appendChild(topBar);
@@ -706,7 +728,6 @@ precision highp float;
     renderInfoModal();
     topRight.querySelector('#bhInfoOpenBtn').onclick = () => { renderInfoModal(); infoCard.style.display = 'flex'; };
     infoCard.onclick = e => { if (e.target === infoCard) infoCard.style.display = 'none'; };
-
 // ==================== [BLOCCO BH-04] CURSORI MASSA/ROTAZIONE & SETUP WEBGL + TEXTURE ENCELADO ====================
     const hud = document.createElement('div');
     hud.id = 'bhBottomHud';
